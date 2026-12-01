@@ -26,6 +26,8 @@
     "db:generate": "pnpm --filter @selvanta/api db:generate",
     "db:validate": "pnpm --filter @selvanta/api db:validate",
     "db:migrate": "pnpm --filter @selvanta/api db:migrate",
+    "db:migrate:deploy": "pnpm --filter @selvanta/api db:migrate:deploy",
+    "db:migrate:status": "pnpm --filter @selvanta/api db:migrate:status",
     "db:studio": "pnpm --filter @selvanta/api db:studio",
     "clean": "pnpm -r --if-present run clean"
   },

@@ -3,8 +3,13 @@ export type StoreStatus = "DRAFT" | "ACTIVE" | "SUSPENDED";
 export interface Store {
   id: string;
   ownerId: string;
+  businessName: string | null;
   name: string;
   slug: string;
+  businessCategory: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  logoUrl: string | null;
   status: StoreStatus;
   currency: string;
   timezone: string;
