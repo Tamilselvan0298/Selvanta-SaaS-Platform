@@ -63,7 +63,7 @@ export class SelvantaApiClient {
   constructor(config: ApiClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.getAuthToken = config.getAuthToken;
-    this.fetchImpl = config.fetchImpl ?? fetch;
+    this.fetchImpl = config.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
