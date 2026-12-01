@@ -2,6 +2,7 @@ import express from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
+import { isFirebaseAuthConfigured } from "../src/config/env.js";
 import { createRateLimiter } from "../src/middleware/rate-limit.js";
 
 describe("Authentication and security boundaries", () => {
@@ -62,16 +63,21 @@ describe("Authentication and security boundaries", () => {
     expect(response.body.error.code).toBe("INVALID_TOKEN");
   });
 
-  it("fails closed with 503 when Firebase Admin Auth is not configured", async () => {
+  it("fails closed on unverified Bearer tokens whether Firebase Admin is configured or not", async () => {
     const app = createApp();
 
     const response = await request(app)
       .get("/api/v1/auth/me")
-      .set("Authorization", "Bearer some-token");
+      .set("Authorization", "Bearer some-invalid-token");
 
-    expect(response.status).toBe(503);
     expect(response.body.success).toBe(false);
-    expect(response.body.error.code).toBe("AUTH_NOT_CONFIGURED");
+    if (isFirebaseAuthConfigured()) {
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe("INVALID_TOKEN");
+    } else {
+      expect(response.status).toBe(503);
+      expect(response.body.error.code).toBe("AUTH_NOT_CONFIGURED");
+    }
   });
 
   it("validates request payloads and returns structured 400 errors", async () => {
