@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@prisma/client";
 import { API_PREFIX, PLATFORM_NAME } from "@selvanta/configuration";
 import type { HealthCheckResponse } from "@selvanta/shared-types";
 import cors from "cors";
@@ -6,12 +7,24 @@ import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import { env, isDatabaseConfigured, isFirebaseAuthConfigured } from "./config/env.js";
 import { logger } from "./config/logger.js";
+import { prisma } from "./config/prisma.js";
+import { createAuthenticateMiddleware, type TokenVerifier } from "./middleware/authenticate.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
-import { v1Router } from "./modules/index.js";
+import { createRateLimiter } from "./middleware/rate-limit.js";
+import { createV1Router } from "./modules/index.js";
 
-export function createApp(): Express {
+export interface CreateAppOptions {
+  db?: PrismaClient;
+  verifyIdToken?: TokenVerifier;
+  enableRateLimit?: boolean;
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  const db = options.db ?? prisma;
+  const authenticate = createAuthenticateMiddleware(options.verifyIdToken);
+  const shouldRateLimit = options.enableRateLimit ?? env.NODE_ENV !== "test";
 
   app.disable("x-powered-by");
   app.use(helmet());
@@ -40,7 +53,17 @@ export function createApp(): Express {
     res.status(200).json(payload);
   });
 
-  app.use(API_PREFIX, v1Router);
+  if (shouldRateLimit) {
+    app.use(
+      API_PREFIX,
+      createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 300,
+      }),
+    );
+  }
+
+  app.use(API_PREFIX, createV1Router(db, authenticate));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

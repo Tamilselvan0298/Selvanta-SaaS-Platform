@@ -1,8 +1,13 @@
-import { Router } from "express";
-import { authRouter } from "./auth/auth.routes.js";
-import { storesRouter } from "./stores/stores.routes.js";
+import type { PrismaClient } from "@prisma/client";
+import { Router, type RequestHandler } from "express";
+import { createAuthRouter } from "./auth/auth.routes.js";
+import { createStoresRouter } from "./stores/stores.routes.js";
 
-export const v1Router = Router();
+export function createV1Router(db: PrismaClient, authenticate: RequestHandler): Router {
+  const router = Router();
 
-v1Router.use("/auth", authRouter);
-v1Router.use("/stores", storesRouter);
+  router.use("/auth", createAuthRouter(db, authenticate));
+  router.use("/stores", createStoresRouter(db, authenticate));
+
+  return router;
+}

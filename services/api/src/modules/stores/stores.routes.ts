@@ -1,24 +1,98 @@
-import { Router } from "express";
-import { authenticate } from "../../middleware/authenticate.js";
+import type { PrismaClient } from "@prisma/client";
+import {
+  createStoreSchema,
+  updateStoreSchema,
+  type CreateStoreInput,
+  type UpdateStoreInput,
+} from "@selvanta/validation";
+import { Router, type RequestHandler } from "express";
+import {
+  createRequireDbUser,
+  createRequireStoreRole,
+  type TenantRequest,
+} from "../../middleware/tenant.js";
+import { validateBody } from "../../middleware/validate.js";
+import {
+  createStoreForOwner,
+  getAuthorizedStore,
+  listAccessibleStores,
+  updateAuthorizedStore,
+} from "./stores.service.js";
 
-export const storesRouter = Router();
+export function createStoresRouter(db: PrismaClient, authenticate: RequestHandler): Router {
+  const router = Router();
+  const requireDbUser = createRequireDbUser(db);
 
-storesRouter.get("/", authenticate, (_req, res) => {
-  res.status(501).json({
-    success: false,
-    error: {
-      code: "NOT_IMPLEMENTED",
-      message: "GET /api/v1/stores will be implemented in Sprint 1 (Day 5).",
-    },
+  router.get("/", authenticate, requireDbUser, async (req: TenantRequest, res, next) => {
+    try {
+      const stores = await listAccessibleStores(db, req.dbUser!.id);
+      res.status(200).json({
+        success: true,
+        data: stores,
+      });
+    } catch (error) {
+      next(error);
+    }
   });
-});
 
-storesRouter.post("/", authenticate, (_req, res) => {
-  res.status(501).json({
-    success: false,
-    error: {
-      code: "NOT_IMPLEMENTED",
-      message: "POST /api/v1/stores will be implemented in Sprint 1 (Day 5).",
+  router.post(
+    "/",
+    authenticate,
+    requireDbUser,
+    validateBody(createStoreSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const store = await createStoreForOwner(db, req.dbUser!.id, req.body as CreateStoreInput);
+        res.status(201).json({
+          success: true,
+          data: store,
+        });
+      } catch (error) {
+        next(error);
+      }
     },
-  });
-});
+  );
+
+  router.get(
+    "/:id",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const store = await getAuthorizedStore(db, req.tenant!.storeId, req.tenant!.role);
+        res.status(200).json({
+          success: true,
+          data: store,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.patch(
+    "/:id",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN"]),
+    validateBody(updateStoreSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const store = await updateAuthorizedStore(
+          db,
+          req.tenant!.storeId,
+          req.body as UpdateStoreInput,
+        );
+        res.status(200).json({
+          success: true,
+          data: store,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  return router;
+}

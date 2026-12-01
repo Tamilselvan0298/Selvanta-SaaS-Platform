@@ -20,6 +20,16 @@ export interface StoreMembership {
   createdAt: string;
 }
 
+export interface AuthUserWithMemberships extends AuthUser {
+  memberships: Array<{
+    id: string;
+    storeId: string;
+    role: MemberRole;
+    storeName: string;
+    storeSlug: string;
+  }>;
+}
+
 export interface PermissionSummary {
   storeId: string;
   role: MemberRole;

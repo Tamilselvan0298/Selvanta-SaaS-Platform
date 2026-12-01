@@ -2,10 +2,40 @@ import type {
   ApiErrorResponse,
   ApiResponse,
   AuthUser,
+  AuthUserWithMemberships,
   HealthCheckResponse,
+  PermissionSummary,
   PublicStoreSummary,
   Store,
+  StoreWithRole,
 } from "@selvanta/shared-types";
+
+export interface SyncUserProfilePayload {
+  name?: string;
+  phone?: string;
+}
+
+export interface CreateStorePayload {
+  businessName?: string;
+  name: string;
+  slug: string;
+  businessCategory?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  logoUrl?: string;
+  currency?: string;
+  timezone?: string;
+}
+
+export interface UpdateStorePayload {
+  businessName?: string;
+  name?: string;
+  businessCategory?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  logoUrl?: string | null;
+  status?: "DRAFT" | "ACTIVE" | "SUSPENDED";
+}
 
 export interface ApiClientConfig {
   baseUrl: string;
@@ -77,12 +107,49 @@ export class SelvantaApiClient {
     return this.request<HealthCheckResponse>("/health");
   }
 
-  public getCurrentUser(): Promise<ApiResponse<AuthUser>> {
-    return this.request<ApiResponse<AuthUser>>("/api/v1/auth/me");
+  public syncUserProfile(payload: SyncUserProfilePayload): Promise<ApiResponse<AuthUser>> {
+    return this.request<ApiResponse<AuthUser>>("/api/v1/auth/profile", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   }
 
-  public listStores(): Promise<ApiResponse<Store[]>> {
-    return this.request<ApiResponse<Store[]>>("/api/v1/stores");
+  public getCurrentUser(): Promise<ApiResponse<AuthUserWithMemberships>> {
+    return this.request<ApiResponse<AuthUserWithMemberships>>("/api/v1/auth/me");
+  }
+
+  public getPermissions(): Promise<ApiResponse<PermissionSummary[]>> {
+    return this.request<ApiResponse<PermissionSummary[]>>("/api/v1/auth/permissions");
+  }
+
+  public logout(): Promise<ApiResponse<{ loggedOut: true }>> {
+    return this.request<ApiResponse<{ loggedOut: true }>>("/api/v1/auth/logout", {
+      method: "POST",
+    });
+  }
+
+  public listStores(): Promise<ApiResponse<StoreWithRole[]>> {
+    return this.request<ApiResponse<StoreWithRole[]>>("/api/v1/stores");
+  }
+
+  public createStore(payload: CreateStorePayload): Promise<ApiResponse<StoreWithRole>> {
+    return this.request<ApiResponse<StoreWithRole>>("/api/v1/stores", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public getStore(storeId: string): Promise<ApiResponse<StoreWithRole>> {
+    return this.request<ApiResponse<StoreWithRole>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}`,
+    );
+  }
+
+  public updateStore(storeId: string, payload: UpdateStorePayload): Promise<ApiResponse<Store>> {
+    return this.request<ApiResponse<Store>>(`/api/v1/stores/${encodeURIComponent(storeId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
   }
 
   public getPublicStore(hostname: string): Promise<ApiResponse<PublicStoreSummary>> {

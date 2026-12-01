@@ -25,6 +25,10 @@ export interface StoreSettings {
   businessCategory: string | null;
 }
 
+export interface StoreWithRole extends Store {
+  role: "OWNER" | "ADMIN" | "MANAGER" | "STAFF";
+}
+
 export interface PublicStoreSummary {
   id: string;
   name: string;
