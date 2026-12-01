@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+out/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Environment & secrets (never commit real credentials)
+.env
+.env.local
+.env.*.local
+.env.development
+.env.staging
+.env.production
+!.env.example
+!**/.env.example
+
+# Firebase & Google Cloud credentials
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+*service-account*.json
+*firebase-adminsdk*.json
+infrastructure/firebase/.firebaserc
+
+# Testing & logs
+coverage/
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# Preserve official brand assets
+!assets/brand/
+!assets/brand/**

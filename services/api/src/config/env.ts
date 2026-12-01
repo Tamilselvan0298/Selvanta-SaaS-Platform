@@ -1,0 +1,28 @@
+import "dotenv/config";
+import { z } from "zod";
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "staging", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+  DATABASE_URL: z.string().optional(),
+  FIREBASE_PROJECT_ID: z.string().optional(),
+  FIREBASE_CLIENT_EMAIL: z.string().optional(),
+  FIREBASE_PRIVATE_KEY: z.string().optional(),
+  GOOGLE_CLOUD_PROJECT: z.string().optional(),
+  GOOGLE_CLOUD_STORAGE_BUCKET: z.string().optional(),
+  APP_URL: z.string().default("http://localhost:3000"),
+  MERCHANT_APP_URL: z.string().default("http://localhost:5173"),
+  ADMIN_APP_URL: z.string().default("http://localhost:5174"),
+  STOREFRONT_URL: z.string().default("http://localhost:3001"),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+});
+
+export const env = envSchema.parse(process.env);
+
+export function isDatabaseConfigured(): boolean {
+  return Boolean(env.DATABASE_URL && env.DATABASE_URL.trim().length > 0);
+}
+
+export function isFirebaseAuthConfigured(): boolean {
+  return Boolean(env.FIREBASE_PROJECT_ID && env.FIREBASE_CLIENT_EMAIL && env.FIREBASE_PRIVATE_KEY);
+}

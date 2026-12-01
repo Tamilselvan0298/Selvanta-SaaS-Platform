@@ -1,0 +1,52 @@
+{
+  "name": "selvanta-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SELVANTA — Multi-tenant E-Commerce SaaS Platform for Indian online sellers",
+  "packageManager": "pnpm@10.12.4",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev:marketing": "pnpm --filter @selvanta/marketing dev",
+    "dev:storefront": "pnpm --filter @selvanta/storefront dev",
+    "dev:merchant": "pnpm --filter @selvanta/merchant dev",
+    "dev:admin": "pnpm --filter @selvanta/admin dev",
+    "dev:api": "pnpm --filter @selvanta/api dev",
+    "build:packages": "pnpm --filter \"./packages/*\" build",
+    "build:api": "pnpm --filter @selvanta/api build",
+    "build:apps": "pnpm --filter \"./apps/*\" build",
+    "build": "pnpm run build:packages && pnpm run build:api && pnpm run build:apps",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm -r --if-present run test",
+    "db:generate": "pnpm --filter @selvanta/api db:generate",
+    "db:validate": "pnpm --filter @selvanta/api db:validate",
+    "db:migrate": "pnpm --filter @selvanta/api db:migrate",
+    "db:studio": "pnpm --filter @selvanta/api db:studio",
+    "clean": "pnpm -r --if-present run clean"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.27.0",
+    "eslint": "9.27.0",
+    "eslint-config-prettier": "10.1.5",
+    "globals": "16.2.0",
+    "prettier": "3.5.3",
+    "typescript": "5.8.3",
+    "typescript-eslint": "8.32.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@firebase/util",
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma",
+      "protobufjs",
+      "sharp"
+    ]
+  }
+}

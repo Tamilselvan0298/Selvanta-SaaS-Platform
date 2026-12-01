@@ -1,0 +1,177 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StoreStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PROCESSING
+  PACKED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURN_REQUESTED
+  RETURNED
+  REFUNDED
+}
+
+model User {
+  id          String        @id @default(uuid()) @db.Uuid
+  firebaseUid String        @unique
+  name        String?
+  email       String?       @unique
+  phone       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  memberships StoreMember[]
+  ownedStores Store[]       @relation("StoreOwner")
+}
+
+model Store {
+  id        String      @id @default(uuid()) @db.Uuid
+  ownerId   String      @db.Uuid
+  name      String
+  slug      String      @unique
+  status    StoreStatus @default(DRAFT)
+  currency  String      @default("INR")
+  timezone  String      @default("Asia/Kolkata")
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  owner      User          @relation("StoreOwner", fields: [ownerId], references: [id])
+  members    StoreMember[]
+  products   Product[]
+  categories Category[]
+  customers  Customer[]
+  orders     Order[]
+}
+
+model StoreMember {
+  id        String     @id @default(uuid()) @db.Uuid
+  storeId   String     @db.Uuid
+  userId    String     @db.Uuid
+  role      MemberRole @default(STAFF)
+  createdAt DateTime   @default(now())
+
+  store Store @relation(fields: [storeId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@unique([storeId, userId])
+}
+
+model Category {
+  id        String    @id @default(uuid()) @db.Uuid
+  storeId   String    @db.Uuid
+  name      String
+  slug      String
+  createdAt DateTime  @default(now())
+
+  store    Store     @relation(fields: [storeId], references: [id])
+  products Product[]
+
+  @@unique([storeId, slug])
+}
+
+model Product {
+  id          String           @id @default(uuid()) @db.Uuid
+  storeId     String           @db.Uuid
+  categoryId  String?          @db.Uuid
+  name        String
+  slug        String
+  sku         String?
+  description String?
+  price       BigInt
+  salePrice   BigInt?
+  status      ProductStatus    @default(DRAFT)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  store    Store            @relation(fields: [storeId], references: [id])
+  category Category?        @relation(fields: [categoryId], references: [id])
+  variants ProductVariant[]
+
+  @@unique([storeId, slug])
+  @@index([storeId, status])
+}
+
+model ProductVariant {
+  id         String     @id @default(uuid()) @db.Uuid
+  productId  String     @db.Uuid
+  sku        String?
+  attributes Json
+  price      BigInt
+  createdAt  DateTime   @default(now())
+
+  product   Product    @relation(fields: [productId], references: [id])
+  inventory Inventory?
+}
+
+model Inventory {
+  id        String         @id @default(uuid()) @db.Uuid
+  variantId String         @unique @db.Uuid
+  quantity  Int            @default(0)
+  reserved  Int            @default(0)
+  updatedAt DateTime       @updatedAt
+
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+}
+
+model Customer {
+  id        String   @id @default(uuid()) @db.Uuid
+  storeId   String   @db.Uuid
+  name      String
+  email     String?
+  phone     String?
+  createdAt DateTime @default(now())
+
+  store  Store   @relation(fields: [storeId], references: [id])
+  orders Order[]
+
+  @@index([storeId, phone])
+}
+
+model Order {
+  id          String      @id @default(uuid()) @db.Uuid
+  storeId     String      @db.Uuid
+  customerId  String?     @db.Uuid
+  orderNumber String
+  status      OrderStatus @default(PENDING_PAYMENT)
+  subtotal    BigInt
+  shipping    BigInt      @default(0)
+  discount    BigInt      @default(0)
+  total       BigInt
+  currency    String      @default("INR")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  store    Store     @relation(fields: [storeId], references: [id])
+  customer Customer? @relation(fields: [customerId], references: [id])
+
+  @@unique([storeId, orderNumber])
+  @@index([storeId, createdAt])
+}

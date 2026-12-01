@@ -1,0 +1,48 @@
+import { API_PREFIX, PLATFORM_NAME } from "@selvanta/configuration";
+import type { HealthCheckResponse } from "@selvanta/shared-types";
+import cors from "cors";
+import express, { type Express } from "express";
+import helmet from "helmet";
+import { pinoHttp } from "pino-http";
+import { env, isDatabaseConfigured, isFirebaseAuthConfigured } from "./config/env.js";
+import { logger } from "./config/logger.js";
+import { errorHandler } from "./middleware/error-handler.js";
+import { notFoundHandler } from "./middleware/not-found.js";
+import { v1Router } from "./modules/index.js";
+
+export function createApp(): Express {
+  const app = express();
+
+  app.disable("x-powered-by");
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: [env.APP_URL, env.MERCHANT_APP_URL, env.ADMIN_APP_URL, env.STOREFRONT_URL],
+      credentials: true,
+    }),
+  );
+  app.use(express.json({ limit: "1mb" }));
+
+  if (env.NODE_ENV !== "test") {
+    app.use(pinoHttp({ logger }));
+  }
+
+  app.get("/health", (_req, res) => {
+    const payload: HealthCheckResponse = {
+      status: "ok",
+      service: `${PLATFORM_NAME.toLowerCase()}-api`,
+      version: "0.1.0",
+      environment: env.NODE_ENV,
+      timestamp: new Date().toISOString(),
+      database: isDatabaseConfigured() ? "configured" : "unconfigured",
+      firebaseAuth: isFirebaseAuthConfigured() ? "configured" : "unconfigured",
+    };
+    res.status(200).json(payload);
+  });
+
+  app.use(API_PREFIX, v1Router);
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

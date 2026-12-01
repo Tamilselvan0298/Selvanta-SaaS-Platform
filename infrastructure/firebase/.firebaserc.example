@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "development": "replace-with-selvanta-dev-project-id",
+    "staging": "replace-with-selvanta-staging-project-id",
+    "production": "replace-with-selvanta-prod-project-id"
+  }
+}
