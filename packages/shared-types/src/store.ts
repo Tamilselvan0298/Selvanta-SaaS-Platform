@@ -18,11 +18,53 @@ export interface Store {
 }
 
 export interface StoreSettings {
+  id: string;
   storeId: string;
+  legalBusinessName: string | null;
+  businessCategory: string | null;
+  storeDescription: string | null;
+  gstin: string | null;
   supportEmail: string | null;
   supportPhone: string | null;
+  whatsappNumber: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  country: string;
   logoUrl: string | null;
-  businessCategory: string | null;
+  faviconUrl: string | null;
+  primaryColor: string | null;
+  accentColor: string | null;
+  instagramUrl: string | null;
+  facebookUrl: string | null;
+  youtubeUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdateStoreSettingsPayload {
+  legalBusinessName?: string | null;
+  businessCategory?: string | null;
+  storeDescription?: string | null;
+  gstin?: string | null;
+  supportEmail?: string | null;
+  supportPhone?: string | null;
+  whatsappNumber?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+  country?: string;
+  logoUrl?: string | null;
+  faviconUrl?: string | null;
+  primaryColor?: string | null;
+  accentColor?: string | null;
+  instagramUrl?: string | null;
+  facebookUrl?: string | null;
+  youtubeUrl?: string | null;
 }
 
 export interface StoreWithRole extends Store {

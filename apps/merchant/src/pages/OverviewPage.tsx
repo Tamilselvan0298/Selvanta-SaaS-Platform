@@ -73,12 +73,20 @@ export function OverviewPage() {
           </p>
         </div>
 
-        <Link
-          to="/onboarding"
-          className="rounded-xl border border-violet-500/30 bg-[#150933] px-4 py-2 text-xs font-semibold text-violet-200 transition hover:border-violet-400 hover:text-white"
-        >
-          + New Store
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/settings"
+            className="rounded-xl bg-gradient-to-r from-violet-600 to-purple-500 px-4 py-2 text-xs font-semibold text-white transition hover:from-violet-500 hover:to-purple-400"
+          >
+            Store Settings
+          </Link>
+          <Link
+            to="/onboarding"
+            className="rounded-xl border border-violet-500/30 bg-[#150933] px-4 py-2 text-xs font-semibold text-violet-200 transition hover:border-violet-400 hover:text-white"
+          >
+            + New Store
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">

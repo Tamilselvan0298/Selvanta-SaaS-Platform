@@ -1,0 +1,33 @@
+export const STORE_BUSINESS_CATEGORIES = [
+  "Apparel & Textiles",
+  "Jewellery & Accessories",
+  "Home & Kitchen",
+  "Beauty & Personal Care",
+  "Food & Organics",
+  "Electronics & Gadgets",
+  "Handicrafts & Artisanal",
+  "Other",
+] as const;
+
+export const INDIAN_STATES = [
+  "Tamil Nadu",
+  "Kerala",
+  "Karnataka",
+  "Andhra Pradesh",
+  "Telangana",
+  "Puducherry",
+  "Maharashtra",
+  "Gujarat",
+  "Delhi",
+  "West Bengal",
+  "Uttar Pradesh",
+  "Rajasthan",
+  "Madhya Pradesh",
+  "Punjab",
+  "Haryana",
+  "Odisha",
+  "Bihar",
+  "Assam",
+  "Goa",
+  "Other",
+] as const;

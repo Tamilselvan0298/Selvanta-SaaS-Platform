@@ -7,7 +7,9 @@ import type {
   PermissionSummary,
   PublicStoreSummary,
   Store,
+  StoreSettings,
   StoreWithRole,
+  UpdateStoreSettingsPayload,
 } from "@selvanta/shared-types";
 
 export interface SyncUserProfilePayload {
@@ -150,6 +152,25 @@ export class SelvantaApiClient {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+  }
+
+  public getStoreSettings(storeId: string): Promise<ApiResponse<StoreSettings>> {
+    return this.request<ApiResponse<StoreSettings>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/settings`,
+    );
+  }
+
+  public updateStoreSettings(
+    storeId: string,
+    payload: UpdateStoreSettingsPayload,
+  ): Promise<ApiResponse<StoreSettings>> {
+    return this.request<ApiResponse<StoreSettings>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/settings`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
   }
 
   public getPublicStore(hostname: string): Promise<ApiResponse<PublicStoreSummary>> {

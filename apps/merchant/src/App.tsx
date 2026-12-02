@@ -7,6 +7,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { StoreSettingsPage } from "./pages/StoreSettingsPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +32,16 @@ export function App() {
                 <ProtectedRoute>
                   <DashboardLayout>
                     <OverviewPage />
+                  </DashboardLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <DashboardLayout>
+                    <StoreSettingsPage />
                   </DashboardLayout>
                 </ProtectedRoute>
               }

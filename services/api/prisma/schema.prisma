@@ -51,12 +51,44 @@ model Store {
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
-  owner   User          @relation("StoreOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  members StoreMember[]
+  owner    User           @relation("StoreOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members  StoreMember[]
+  settings StoreSettings?
 
   @@index([ownerId])
   @@index([status])
   @@map("stores")
+}
+
+model StoreSettings {
+  id                String   @id @default(uuid()) @db.Uuid
+  storeId           String   @unique @map("store_id") @db.Uuid
+  legalBusinessName String?  @map("legal_business_name")
+  businessCategory  String?  @map("business_category")
+  storeDescription  String?  @map("store_description")
+  gstin             String?
+  supportEmail      String?  @map("support_email")
+  supportPhone      String?  @map("support_phone")
+  whatsappNumber    String?  @map("whatsapp_number")
+  addressLine1      String?  @map("address_line_1")
+  addressLine2      String?  @map("address_line_2")
+  city              String?
+  state             String?
+  postalCode        String?  @map("postal_code")
+  country           String   @default("IN")
+  logoUrl           String?  @map("logo_url")
+  faviconUrl        String?  @map("favicon_url")
+  primaryColor      String?  @map("primary_color")
+  accentColor       String?  @map("accent_color")
+  instagramUrl      String?  @map("instagram_url")
+  facebookUrl       String?  @map("facebook_url")
+  youtubeUrl        String?  @map("youtube_url")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@map("store_settings")
 }
 
 model StoreMember {

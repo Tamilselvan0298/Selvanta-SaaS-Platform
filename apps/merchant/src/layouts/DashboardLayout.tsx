@@ -11,6 +11,7 @@ interface DashboardLayoutProps {
 
 const ACTIVE_NAV_ITEMS = [
   { to: "/", label: "Overview", end: true },
+  { to: "/settings", label: "Store Settings", end: false },
   { to: "/onboarding", label: "Create Store", end: false },
 ];
 

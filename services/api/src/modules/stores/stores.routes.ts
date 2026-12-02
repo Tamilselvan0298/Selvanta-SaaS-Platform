@@ -2,8 +2,10 @@ import type { PrismaClient } from "@prisma/client";
 import {
   createStoreSchema,
   updateStoreSchema,
+  updateStoreSettingsSchema,
   type CreateStoreInput,
   type UpdateStoreInput,
+  type UpdateStoreSettingsInput,
 } from "@selvanta/validation";
 import { Router, type RequestHandler } from "express";
 import {
@@ -15,8 +17,10 @@ import { validateBody } from "../../middleware/validate.js";
 import {
   createStoreForOwner,
   getAuthorizedStore,
+  getAuthorizedStoreSettings,
   listAccessibleStores,
   updateAuthorizedStore,
+  updateAuthorizedStoreSettings,
 } from "./stores.service.js";
 
 export function createStoresRouter(db: PrismaClient, authenticate: RequestHandler): Router {
@@ -87,6 +91,47 @@ export function createStoresRouter(db: PrismaClient, authenticate: RequestHandle
         res.status(200).json({
           success: true,
           data: store,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get(
+    "/:id/settings",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const settings = await getAuthorizedStoreSettings(db, req.tenant!.storeId);
+        res.status(200).json({
+          success: true,
+          data: settings,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.patch(
+    "/:id/settings",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN"]),
+    validateBody(updateStoreSettingsSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const settings = await updateAuthorizedStoreSettings(
+          db,
+          req.tenant!.storeId,
+          req.body as UpdateStoreSettingsInput,
+        );
+        res.status(200).json({
+          success: true,
+          data: settings,
         });
       } catch (error) {
         next(error);
