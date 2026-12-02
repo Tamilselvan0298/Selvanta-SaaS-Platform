@@ -77,6 +77,28 @@ export async function createStoreForOwner(
   ownerUserId: string,
   input: CreateStoreInput,
 ): Promise<StoreWithRole> {
+  // Enforce subscription plan store limits (Starter: 1, Growth: 3, Scale: 6)
+  const existingOwnedStores = await db.store.findMany({
+    where: { ownerId: ownerUserId },
+    include: { subscription: { include: { plan: true } } },
+  });
+
+  if (existingOwnedStores.length > 0) {
+    const activeSubs = existingOwnedStores
+      .map((s) => s.subscription)
+      .filter((sub): sub is NonNullable<typeof sub> => Boolean(sub));
+    const maxAllowedStores =
+      activeSubs.length > 0 ? Math.max(...activeSubs.map((sub) => sub.plan.maxStores)) : 1;
+
+    if (existingOwnedStores.length >= maxAllowedStores) {
+      throw new AppError(
+        403,
+        "PLAN_STORE_LIMIT_REACHED",
+        `Your current plan allows up to ${maxAllowedStores} ${maxAllowedStores === 1 ? "store" : "stores"}. Upgrade to Growth (up to 3 stores) or Scale (up to 6 stores) to create more stores.`,
+      );
+    }
+  }
+
   try {
     const result = await db.$transaction(async (tx) => {
       const store = await tx.store.create({

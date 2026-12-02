@@ -167,6 +167,10 @@ export function SubscriptionPage() {
     );
   }
 
+  const storesPct = Math.min(
+    100,
+    Math.round((sub.usage.storesOwnedCount / sub.plan.maxStores) * 100),
+  );
   const productPct = Math.min(
     100,
     Math.round((sub.usage.productsCount / sub.plan.maxProducts) * 100),
@@ -252,6 +256,22 @@ export function SubscriptionPage() {
 
           <div className="space-y-2">
             <div className="flex justify-between text-xs">
+              <span className="text-slate-300">Online Stores Owned</span>
+              <span className="font-mono text-white">
+                {sub.usage.storesOwnedCount} / {sub.plan.maxStores}{" "}
+                {sub.plan.maxStores === 1 ? "store" : "stores"}
+              </span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-[#0b051d]">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-amber-500"
+                style={{ width: `${storesPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex justify-between text-xs">
               <span className="text-slate-300">Active &amp; Draft Products</span>
               <span className="font-mono text-white">
                 {sub.usage.productsCount} / {sub.plan.maxProducts.toLocaleString("en-IN")}
@@ -323,9 +343,14 @@ export function SubscriptionPage() {
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="text-base font-bold text-white">{plan.name}</h3>
-                    {isCurrent && <StatusBadge tone="emerald">Current</StatusBadge>}
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge tone="amber">
+                        {plan.maxStores === 1 ? "1 Store" : `Up to ${plan.maxStores} Stores`}
+                      </StatusBadge>
+                      {isCurrent && <StatusBadge tone="emerald">Current</StatusBadge>}
+                    </div>
                   </div>
                   <p className="mt-2 text-2xl font-bold text-white">
                     {formatPaiseInr(price)}

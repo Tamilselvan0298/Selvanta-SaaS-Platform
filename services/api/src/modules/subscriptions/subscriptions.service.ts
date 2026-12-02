@@ -50,6 +50,7 @@ function serializePlan(plan: Plan): SubscriptionPlan {
     tagline: plan.tagline,
     monthlyPricePaise: plan.monthlyPricePaise.toString(),
     yearlyPricePaise: plan.yearlyPricePaise.toString(),
+    maxStores: plan.maxStores,
     maxProducts: plan.maxProducts,
     maxStaff: plan.maxStaff,
     customDomainEnabled: plan.customDomainEnabled,
@@ -448,11 +449,16 @@ export async function getStoreSubscriptionSummary(
   db: PrismaClient,
   storeId: string,
 ): Promise<StoreSubscriptionSummary> {
-  const [plans, productsCount, staffCount] = await Promise.all([
+  const [plans, productsCount, staffCount, storeRecord] = await Promise.all([
     db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
     db.product.count({ where: { storeId, status: { not: "ARCHIVED" } } }),
     db.storeMember.count({ where: { storeId } }),
+    db.store.findUnique({ where: { id: storeId }, select: { ownerId: true } }),
   ]);
+
+  const storesOwnedCount = storeRecord
+    ? await db.store.count({ where: { ownerId: storeRecord.ownerId } })
+    : 1;
 
   let subscription: (Subscription & { plan: Plan }) | null = await db.subscription.findUnique({
     where: { storeId },
@@ -492,6 +498,7 @@ export async function getStoreSubscriptionSummary(
     cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
     plan: serializePlan(subscription.plan),
     usage: {
+      storesOwnedCount,
       productsCount,
       staffCount,
     },

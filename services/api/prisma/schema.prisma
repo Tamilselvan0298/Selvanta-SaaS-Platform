@@ -464,6 +464,7 @@ model Plan {
   tagline             String
   monthlyPricePaise   BigInt   @map("monthly_price_paise")
   yearlyPricePaise    BigInt   @map("yearly_price_paise")
+  maxStores           Int      @default(1) @map("max_stores")
   maxProducts         Int      @map("max_products")
   maxStaff            Int      @map("max_staff")
   customDomainEnabled Boolean  @default(false) @map("custom_domain_enabled")

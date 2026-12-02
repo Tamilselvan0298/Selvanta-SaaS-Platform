@@ -310,10 +310,10 @@ export function PricingAndCheckoutSection({
                 )}
 
                 <div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-display text-3xl font-semibold text-white">{plan.name}</h3>
-                    <span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-3 py-0.5 text-[11px] font-semibold text-violet-200">
-                      Up to {plan.maxProducts.toLocaleString("en-IN")} products
+                    <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-0.5 text-[11px] font-bold text-amber-200">
+                      {plan.maxStores === 1 ? "1 Store" : `Up to ${plan.maxStores} Stores`}
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-400">{plan.tagline}</p>
@@ -596,6 +596,13 @@ export function PricingAndCheckoutSection({
                     NetBanking. Your login + password-setup link are generated right after payment
                     verification.
                   </p>
+                  <div className="mt-3 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-[11px] leading-relaxed text-sky-200">
+                    <strong className="text-sky-100">Testing in Razorpay Sandbox?</strong> Do not
+                    scan the test QR with your real phone app. Inside Razorpay, choose{" "}
+                    <strong className="font-mono text-white">UPI ID</strong> → enter{" "}
+                    <strong className="font-mono text-white">success@razorpay</strong> (or choose{" "}
+                    <strong className="text-white">Netbanking → Success</strong>) to mark it Paid.
+                  </div>
                 </div>
 
                 <button

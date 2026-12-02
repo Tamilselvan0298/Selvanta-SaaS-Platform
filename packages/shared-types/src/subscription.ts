@@ -19,6 +19,7 @@ export interface SubscriptionPlan {
   tagline: string;
   monthlyPricePaise: PaiseAmount;
   yearlyPricePaise: PaiseAmount;
+  maxStores: number;
   maxProducts: number;
   maxStaff: number;
   customDomainEnabled: boolean;
@@ -39,6 +40,7 @@ export interface StoreSubscriptionSummary {
   cancelAtPeriodEnd: boolean;
   plan: SubscriptionPlan;
   usage: {
+    storesOwnedCount: number;
     productsCount: number;
     staffCount: number;
   };

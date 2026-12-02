@@ -464,6 +464,14 @@ export function CheckoutClient({
                 <p className="text-xs" style={{ color: mutedText }}>
                   {paymentMethods.supportedOnlineLabels.join(" · ")}
                 </p>
+                {paymentMethods.razorpayKeyId?.startsWith("rzp_test_") && (
+                  <p className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-sky-800">
+                    <strong>Test Mode Tip:</strong> Don&apos;t scan the dummy QR with your phone
+                    app. Inside Razorpay, pick <strong>UPI ID</strong> and enter{" "}
+                    <code className="font-mono font-bold">success@razorpay</code> (or pick{" "}
+                    <strong>Netbanking → Success</strong>) to mark as Paid.
+                  </p>
+                )}
               </div>
             </label>
           )}

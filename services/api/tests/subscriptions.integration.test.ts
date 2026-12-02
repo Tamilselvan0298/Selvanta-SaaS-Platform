@@ -132,8 +132,11 @@ describe.skipIf(!hasTestDatabase)(
         "scale",
       ]);
       expect(plansRes.body.data[0].monthlyPricePaise).toBe("19900");
+      expect(plansRes.body.data[0].maxStores).toBe(1);
       expect(plansRes.body.data[1].monthlyPricePaise).toBe("49900");
+      expect(plansRes.body.data[1].maxStores).toBe(3);
       expect(plansRes.body.data[2].monthlyPricePaise).toBe("79900");
+      expect(plansRes.body.data[2].maxStores).toBe(6);
 
       // 2. Initiate self-serve public Growth subscription checkout
       const checkoutRes = await request(app).post("/api/v1/public/subscriptions/checkout").send({
@@ -251,8 +254,30 @@ describe.skipIf(!hasTestDatabase)(
 
       expect(upgVerify.status).toBe(200);
       expect(upgVerify.body.data.plan.code).toBe("scale");
+      expect(upgVerify.body.data.plan.maxStores).toBe(6);
       expect(upgVerify.body.data.billingCycle).toBe("YEARLY");
       expect(upgVerify.body.data.amountPaise).toBe("799000");
+
+      // 10. Multi-store allowance enforcement: Scale owner can create a 2nd store,
+      // while a Starter owner (maxStores = 1) is blocked at 2nd store with 403 PLAN_STORE_LIMIT_REACHED
+      const secondStoreRes = await request(app)
+        .post("/api/v1/stores")
+        .set("Authorization", "Bearer token-new-owner")
+        .send({ name: "Chennai Festive Menswear", slug: "chennai-festive-menswear" });
+      expect(secondStoreRes.status).toBe(201);
+
+      const outsiderStore1 = await request(app)
+        .post("/api/v1/stores")
+        .set("Authorization", "Bearer token-outsider")
+        .send({ name: "Solo Shop One", slug: "solo-shop-one" });
+      expect(outsiderStore1.status).toBe(201);
+
+      const outsiderStore2 = await request(app)
+        .post("/api/v1/stores")
+        .set("Authorization", "Bearer token-outsider")
+        .send({ name: "Solo Shop Two", slug: "solo-shop-two" });
+      expect(outsiderStore2.status).toBe(403);
+      expect(outsiderStore2.body.error.code).toBe("PLAN_STORE_LIMIT_REACHED");
     });
   },
 );
