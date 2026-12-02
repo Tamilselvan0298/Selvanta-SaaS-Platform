@@ -54,6 +54,8 @@ model Store {
   owner    User           @relation("StoreOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   members  StoreMember[]
   settings StoreSettings?
+  theme    StoreTheme?
+  domains  StoreDomain[]
 
   @@index([ownerId])
   @@index([status])
@@ -89,6 +91,55 @@ model StoreSettings {
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@map("store_settings")
+}
+
+model Theme {
+  id              String       @id @default(uuid()) @db.Uuid
+  code            String       @unique
+  name            String
+  description     String
+  previewImageUrl String?      @map("preview_image_url")
+  defaultConfig   Json         @map("default_config")
+  isActive        Boolean      @default(true) @map("is_active")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  storeThemes StoreTheme[]
+
+  @@map("themes")
+}
+
+model StoreTheme {
+  id               String   @id @default(uuid()) @db.Uuid
+  storeId          String   @unique @map("store_id") @db.Uuid
+  themeId          String   @map("theme_id") @db.Uuid
+  heroTitle        String?  @map("hero_title")
+  heroSubtitle     String?  @map("hero_subtitle")
+  heroCtaText      String?  @map("hero_cta_text")
+  heroBannerUrl    String?  @map("hero_banner_url")
+  announcementText String?  @map("announcement_text")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  theme Theme @relation(fields: [themeId], references: [id], onDelete: Restrict)
+
+  @@index([themeId])
+  @@map("store_themes")
+}
+
+model StoreDomain {
+  id         String   @id @default(uuid()) @db.Uuid
+  storeId    String   @map("store_id") @db.Uuid
+  hostname   String   @unique
+  isPrimary  Boolean  @default(true) @map("is_primary")
+  isVerified Boolean  @default(true) @map("is_verified")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@map("store_domains")
 }
 
 model StoreMember {

@@ -4,13 +4,21 @@ import {
   type Store as PrismaStore,
   type StoreSettings as PrismaStoreSettings,
 } from "@prisma/client";
-import type { MemberRole, Store, StoreSettings, StoreWithRole } from "@selvanta/shared-types";
+import type {
+  MemberRole,
+  Store,
+  StoreSettings,
+  StoreThemeConfig,
+  StoreWithRole,
+} from "@selvanta/shared-types";
 import type {
   CreateStoreInput,
   UpdateStoreInput,
   UpdateStoreSettingsInput,
+  UpdateStoreThemeInput,
 } from "@selvanta/validation";
 import { AppError } from "../../middleware/error-handler.js";
+import { DEFAULT_THEME_CODE, serializeStoreTheme } from "../themes/themes.service.js";
 
 export function serializeStore(store: PrismaStore): Store {
   return {
@@ -104,6 +112,34 @@ export async function createStoreForOwner(
           supportPhone: input.contactPhone ?? null,
           logoUrl: input.logoUrl ?? null,
           country: "IN",
+        },
+      });
+
+      const defaultTheme = await tx.theme.findFirst({
+        where: { isActive: true },
+        orderBy: [{ code: "asc" }],
+      });
+      const preferredTheme =
+        (await tx.theme.findUnique({ where: { code: DEFAULT_THEME_CODE } })) ?? defaultTheme;
+
+      if (preferredTheme) {
+        await tx.storeTheme.create({
+          data: {
+            storeId: store.id,
+            themeId: preferredTheme.id,
+            heroTitle: store.name,
+            heroSubtitle: "Shop authentic products crafted with care and delivered across India.",
+            heroCtaText: "Shop Collection",
+          },
+        });
+      }
+
+      await tx.storeDomain.create({
+        data: {
+          storeId: store.id,
+          hostname: `${store.slug.toLowerCase()}.selvanta.in`,
+          isPrimary: true,
+          isVerified: true,
         },
       });
 
@@ -303,4 +339,150 @@ export async function updateAuthorizedStoreSettings(
   });
 
   return serializeStoreSettings(updatedSettings);
+}
+
+export async function getAuthorizedStoreTheme(
+  db: PrismaClient,
+  authorizedStoreId: string,
+): Promise<StoreThemeConfig> {
+  const existing = await db.storeTheme.findUnique({
+    where: { storeId: authorizedStoreId },
+    include: { theme: true },
+  });
+
+  if (existing) {
+    return serializeStoreTheme(existing);
+  }
+
+  const [store, defaultTheme] = await Promise.all([
+    db.store.findUnique({ where: { id: authorizedStoreId } }),
+    db.theme.findUnique({ where: { code: DEFAULT_THEME_CODE } }),
+  ]);
+
+  if (!store) {
+    throw new AppError(404, "STORE_NOT_FOUND", "Store not found.");
+  }
+  if (!defaultTheme) {
+    throw new AppError(500, "DEFAULT_THEME_MISSING", "No active default theme is configured.");
+  }
+
+  const created = await db.storeTheme.upsert({
+    where: { storeId: authorizedStoreId },
+    update: {},
+    create: {
+      storeId: authorizedStoreId,
+      themeId: defaultTheme.id,
+      heroTitle: store.name,
+      heroSubtitle: "Shop authentic products crafted with care and delivered across India.",
+      heroCtaText: "Shop Collection",
+    },
+    include: { theme: true },
+  });
+
+  return serializeStoreTheme(created);
+}
+
+export async function updateAuthorizedStoreTheme(
+  db: PrismaClient,
+  authorizedStoreId: string,
+  input: UpdateStoreThemeInput,
+): Promise<StoreThemeConfig> {
+  let themeId: string | undefined;
+  if (input.themeCode !== undefined) {
+    const theme = await db.theme.findFirst({
+      where: { code: input.themeCode, isActive: true },
+    });
+    if (!theme) {
+      throw new AppError(400, "INVALID_THEME", `Theme "${input.themeCode}" is not available.`);
+    }
+    themeId = theme.id;
+  }
+
+  const store = await db.store.findUnique({ where: { id: authorizedStoreId } });
+  if (!store) {
+    throw new AppError(404, "STORE_NOT_FOUND", "Store not found.");
+  }
+
+  const defaultTheme = themeId
+    ? null
+    : await db.theme.findUnique({ where: { code: DEFAULT_THEME_CODE } });
+
+  const createThemeId = themeId ?? defaultTheme?.id;
+  if (!createThemeId) {
+    throw new AppError(500, "DEFAULT_THEME_MISSING", "No active default theme is configured.");
+  }
+
+  const updated = await db.storeTheme.upsert({
+    where: { storeId: authorizedStoreId },
+    update: {
+      ...(themeId !== undefined ? { themeId } : {}),
+      ...(input.heroTitle !== undefined ? { heroTitle: input.heroTitle } : {}),
+      ...(input.heroSubtitle !== undefined ? { heroSubtitle: input.heroSubtitle } : {}),
+      ...(input.heroCtaText !== undefined ? { heroCtaText: input.heroCtaText } : {}),
+      ...(input.heroBannerUrl !== undefined ? { heroBannerUrl: input.heroBannerUrl } : {}),
+      ...(input.announcementText !== undefined ? { announcementText: input.announcementText } : {}),
+    },
+    create: {
+      storeId: authorizedStoreId,
+      themeId: createThemeId,
+      heroTitle: input.heroTitle ?? store.name,
+      heroSubtitle:
+        input.heroSubtitle ??
+        "Shop authentic products crafted with care and delivered across India.",
+      heroCtaText: input.heroCtaText ?? "Shop Collection",
+      heroBannerUrl: input.heroBannerUrl ?? null,
+      announcementText: input.announcementText ?? null,
+    },
+    include: { theme: true },
+  });
+
+  return serializeStoreTheme(updated);
+}
+
+export async function publishAuthorizedStore(
+  db: PrismaClient,
+  authorizedStoreId: string,
+): Promise<Store> {
+  const store = await db.store.findUnique({ where: { id: authorizedStoreId } });
+  if (!store) {
+    throw new AppError(404, "STORE_NOT_FOUND", "Store not found.");
+  }
+  if (store.status === "SUSPENDED") {
+    throw new AppError(
+      403,
+      "STORE_SUSPENDED",
+      "Suspended stores cannot be published. Contact SELVANTA support.",
+    );
+  }
+
+  // Ensure settings and theme rows exist before publishing.
+  await getAuthorizedStoreSettings(db, authorizedStoreId);
+  await getAuthorizedStoreTheme(db, authorizedStoreId);
+
+  const published = await db.store.update({
+    where: { id: authorizedStoreId },
+    data: { status: "ACTIVE" },
+  });
+
+  return serializeStore(published);
+}
+
+export async function unpublishAuthorizedStore(
+  db: PrismaClient,
+  authorizedStoreId: string,
+): Promise<Store> {
+  const store = await db.store.findUnique({ where: { id: authorizedStoreId } });
+  if (!store) {
+    throw new AppError(404, "STORE_NOT_FOUND", "Store not found.");
+  }
+  if (store.status === "SUSPENDED") {
+    throw new AppError(403, "STORE_SUSPENDED", "Suspended stores cannot change status.");
+  }
+
+  const updated = await db.store.update({
+    where: { id: authorizedStoreId },
+    data: { status: "DRAFT" },
+  });
+
+  return serializeStore(updated);
 }

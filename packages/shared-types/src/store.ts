@@ -71,6 +71,45 @@ export interface StoreWithRole extends Store {
   role: "OWNER" | "ADMIN" | "MANAGER" | "STAFF";
 }
 
+export interface ThemeDefaultConfig {
+  surface: string;
+  text: string;
+  primary: string;
+  accent: string;
+  heroStyle: string;
+}
+
+export interface ThemeSummary {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  previewImageUrl: string | null;
+  defaultConfig: ThemeDefaultConfig;
+}
+
+export interface StoreThemeConfig {
+  id: string;
+  storeId: string;
+  themeId: string;
+  theme: ThemeSummary;
+  heroTitle: string | null;
+  heroSubtitle: string | null;
+  heroCtaText: string | null;
+  heroBannerUrl: string | null;
+  announcementText: string | null;
+  updatedAt: string;
+}
+
+export interface UpdateStoreThemePayload {
+  themeCode?: string;
+  heroTitle?: string | null;
+  heroSubtitle?: string | null;
+  heroCtaText?: string | null;
+  heroBannerUrl?: string | null;
+  announcementText?: string | null;
+}
+
 export interface PublicStoreSummary {
   id: string;
   name: string;
@@ -78,4 +117,6 @@ export interface PublicStoreSummary {
   currency: string;
   timezone: string;
   hostname: string;
+  settings: StoreSettings | null;
+  theme: StoreThemeConfig | null;
 }

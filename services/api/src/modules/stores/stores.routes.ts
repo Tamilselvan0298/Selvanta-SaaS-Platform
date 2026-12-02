@@ -3,9 +3,11 @@ import {
   createStoreSchema,
   updateStoreSchema,
   updateStoreSettingsSchema,
+  updateStoreThemeSchema,
   type CreateStoreInput,
   type UpdateStoreInput,
   type UpdateStoreSettingsInput,
+  type UpdateStoreThemeInput,
 } from "@selvanta/validation";
 import { Router, type RequestHandler } from "express";
 import {
@@ -18,9 +20,13 @@ import {
   createStoreForOwner,
   getAuthorizedStore,
   getAuthorizedStoreSettings,
+  getAuthorizedStoreTheme,
   listAccessibleStores,
+  publishAuthorizedStore,
+  unpublishAuthorizedStore,
   updateAuthorizedStore,
   updateAuthorizedStoreSettings,
+  updateAuthorizedStoreTheme,
 } from "./stores.service.js";
 
 export function createStoresRouter(db: PrismaClient, authenticate: RequestHandler): Router {
@@ -132,6 +138,83 @@ export function createStoresRouter(db: PrismaClient, authenticate: RequestHandle
         res.status(200).json({
           success: true,
           data: settings,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get(
+    "/:id/theme",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const theme = await getAuthorizedStoreTheme(db, req.tenant!.storeId);
+        res.status(200).json({
+          success: true,
+          data: theme,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.patch(
+    "/:id/theme",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN"]),
+    validateBody(updateStoreThemeSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const theme = await updateAuthorizedStoreTheme(
+          db,
+          req.tenant!.storeId,
+          req.body as UpdateStoreThemeInput,
+        );
+        res.status(200).json({
+          success: true,
+          data: theme,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:id/publish",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const store = await publishAuthorizedStore(db, req.tenant!.storeId);
+        res.status(200).json({
+          success: true,
+          data: store,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:id/unpublish",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const store = await unpublishAuthorizedStore(db, req.tenant!.storeId);
+        res.status(200).json({
+          success: true,
+          data: store,
         });
       } catch (error) {
         next(error);

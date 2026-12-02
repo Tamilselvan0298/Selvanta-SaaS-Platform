@@ -58,6 +58,16 @@ export const updateStoreSettingsSchema = z.object({
   youtubeUrl: httpUrlSchema.nullable().optional(),
 });
 
+export const updateStoreThemeSchema = z.object({
+  themeCode: slugSchema.optional(),
+  heroTitle: z.string().trim().min(2).max(140).nullable().optional(),
+  heroSubtitle: z.string().trim().max(320).nullable().optional(),
+  heroCtaText: z.string().trim().min(1).max(50).nullable().optional(),
+  heroBannerUrl: httpUrlSchema.nullable().optional(),
+  announcementText: z.string().trim().max(180).nullable().optional(),
+});
+
 export type CreateStoreInput = z.infer<typeof createStoreSchema>;
 export type UpdateStoreInput = z.infer<typeof updateStoreSchema>;
 export type UpdateStoreSettingsInput = z.infer<typeof updateStoreSettingsSchema>;
+export type UpdateStoreThemeInput = z.infer<typeof updateStoreThemeSchema>;

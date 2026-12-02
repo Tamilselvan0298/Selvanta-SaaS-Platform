@@ -8,8 +8,11 @@ import type {
   PublicStoreSummary,
   Store,
   StoreSettings,
+  StoreThemeConfig,
   StoreWithRole,
+  ThemeSummary,
   UpdateStoreSettingsPayload,
+  UpdateStoreThemePayload,
 } from "@selvanta/shared-types";
 
 export interface SyncUserProfilePayload {
@@ -170,6 +173,43 @@ export class SelvantaApiClient {
         method: "PATCH",
         body: JSON.stringify(payload),
       },
+    );
+  }
+
+  public listThemes(): Promise<ApiResponse<ThemeSummary[]>> {
+    return this.request<ApiResponse<ThemeSummary[]>>("/api/v1/themes");
+  }
+
+  public getStoreTheme(storeId: string): Promise<ApiResponse<StoreThemeConfig>> {
+    return this.request<ApiResponse<StoreThemeConfig>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/theme`,
+    );
+  }
+
+  public updateStoreTheme(
+    storeId: string,
+    payload: UpdateStoreThemePayload,
+  ): Promise<ApiResponse<StoreThemeConfig>> {
+    return this.request<ApiResponse<StoreThemeConfig>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/theme`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  public publishStore(storeId: string): Promise<ApiResponse<Store>> {
+    return this.request<ApiResponse<Store>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/publish`,
+      { method: "POST" },
+    );
+  }
+
+  public unpublishStore(storeId: string): Promise<ApiResponse<Store>> {
+    return this.request<ApiResponse<Store>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/unpublish`,
+      { method: "POST" },
     );
   }
 
