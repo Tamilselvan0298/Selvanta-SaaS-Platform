@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
+import { ImageUploadField } from "../components/ImageUploadField";
 import { useMerchantStores } from "../hooks/useMerchantStores";
 import { merchantApiClient } from "../services/api";
 import { formatPaiseInr, rupeesToPaiseString } from "../utils/money";
@@ -48,7 +49,7 @@ export function ProductsPage() {
     enabled: Boolean(activeStore?.id),
   });
 
-  const { register, handleSubmit, setValue, reset } = useForm<ProductFormValues>({
+  const { register, handleSubmit, setValue, watch, reset } = useForm<ProductFormValues>({
     defaultValues: {
       name: "",
       slug: "",
@@ -150,6 +151,7 @@ export function ProductsPage() {
 
   const products = productsQuery.data ?? [];
   const categories = categoriesQuery.data ?? [];
+  const productImageUrl = watch("imageUrl");
 
   return (
     <section className="mx-auto max-w-5xl space-y-6">
@@ -290,7 +292,7 @@ export function ProductsPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="prod-category" className="block text-xs font-medium text-slate-300">
                 Category
@@ -321,20 +323,20 @@ export function ProductsPage() {
                 {...register("sku")}
               />
             </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="prod-img" className="block text-xs font-medium text-slate-300">
-                Product image URL <span className="text-slate-500">(https://)</span>
-              </label>
-              <input
-                id="prod-img"
-                type="url"
-                placeholder="https://images.unsplash.com/..."
-                className="w-full rounded-xl border border-violet-500/25 bg-[#0b051d] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
-                {...register("imageUrl")}
-              />
-            </div>
           </div>
+
+          <ImageUploadField
+            id="prod-img"
+            storeId={activeStore.id}
+            purpose="product"
+            label="Product Photo"
+            hint="upload from device or paste URL"
+            value={productImageUrl}
+            onChange={(url) => setValue("imageUrl", url, { shouldDirty: true })}
+            placeholder="https://images.unsplash.com/..."
+            aspect="square"
+            disabled={createMutation.isPending}
+          />
 
           <div className="space-y-1.5">
             <label htmlFor="prod-desc" className="block text-xs font-medium text-slate-300">

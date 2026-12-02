@@ -8,6 +8,7 @@ import { pinoHttp } from "pino-http";
 import { env, isDatabaseConfigured, isFirebaseAuthConfigured } from "./config/env.js";
 import { logger } from "./config/logger.js";
 import { prisma } from "./config/prisma.js";
+import { resolveUploadsRootDir } from "./integrations/storage/local-storage.js";
 import { createAuthenticateMiddleware, type TokenVerifier } from "./middleware/authenticate.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
@@ -95,6 +96,21 @@ export function createApp(options: CreateAppOptions = {}): Express {
       }),
     );
   }
+
+  const uploadsRoot = resolveUploadsRootDir(options.paymentOptions?.uploadsRootDir);
+  app.use(
+    "/uploads",
+    (_req, res, next) => {
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      next();
+    },
+    express.static(uploadsRoot, {
+      immutable: true,
+      maxAge: "365d",
+      fallthrough: true,
+    }),
+  );
 
   app.use(API_PREFIX, createV1Router(db, authenticate, options.paymentOptions));
   app.use(notFoundHandler);

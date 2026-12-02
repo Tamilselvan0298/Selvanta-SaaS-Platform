@@ -44,6 +44,9 @@ Thumbs.db
 !.vscode/settings.json
 .idea/
 
+# Local dev uploaded media (never commit user uploads)
+services/api/uploads/
+
 # Preserve official brand assets
 !assets/brand/
 !assets/brand/**

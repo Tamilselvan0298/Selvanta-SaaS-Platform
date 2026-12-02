@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
+import { ImageUploadField } from "../components/ImageUploadField";
 import { MERCHANT_STORES_QUERY_KEY, useMerchantStores } from "../hooks/useMerchantStores";
 import { merchantApiClient } from "../services/api";
 
@@ -155,6 +156,7 @@ export function StoreDesignPage() {
   }
 
   const selectedCode = watch("themeCode");
+  const heroBannerUrlValue = watch("heroBannerUrl");
   const themes = themesQuery.data ?? [];
   const localStorefrontUrl = `http://${activeStore.slug}.localhost:3001`;
 
@@ -347,18 +349,18 @@ export function StoreDesignPage() {
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="design-banner-url" className="block text-xs font-medium text-slate-300">
-              Hero banner image URL <span className="text-slate-500">(optional, https://)</span>
-            </label>
-            <input
-              id="design-banner-url"
-              type="url"
-              className="w-full rounded-xl border border-violet-500/25 bg-[#0b051d] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
-              placeholder="https://images.unsplash.com/..."
-              {...register("heroBannerUrl")}
-            />
-          </div>
+          <ImageUploadField
+            id="design-banner-url"
+            storeId={activeStore.id}
+            purpose="banner"
+            label="Hero Banner Image"
+            hint="wide 16:9 recommended"
+            value={heroBannerUrlValue}
+            onChange={(url) => setValue("heroBannerUrl", url, { shouldDirty: true })}
+            placeholder="https://images.unsplash.com/..."
+            aspect="banner"
+            disabled={!canEdit || saveThemeMutation.isPending}
+          />
         </fieldset>
 
         {canEdit && (

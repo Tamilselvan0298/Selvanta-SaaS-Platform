@@ -41,11 +41,22 @@ export default async function StorefrontProductsPage({
   return (
     <StorefrontShell store={store}>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div
+          className="flex flex-wrap items-end justify-between gap-4 border-b pb-6"
+          style={{ borderColor: theme.borderColor }}
+        >
           <div>
-            <h1 className="text-2xl font-bold">Shop All Products</h1>
-            <p className="mt-1 text-sm" style={{ color: theme.mutedText }}>
-              {products.length} product{products.length === 1 ? "" : "s"} available
+            <p
+              className="text-[11px] font-semibold uppercase tracking-[0.22em]"
+              style={{ color: theme.primary }}
+            >
+              Curated Catalog
+            </p>
+            <h1 className="font-display mt-1 text-3xl font-semibold sm:text-5xl">
+              Shop All Pieces
+            </h1>
+            <p className="mt-1.5 text-xs" style={{ color: theme.mutedText }}>
+              {products.length} handcrafted piece{products.length === 1 ? "" : "s"} available
             </p>
           </div>
 

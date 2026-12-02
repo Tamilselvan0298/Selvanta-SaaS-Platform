@@ -34,13 +34,22 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   return (
     <StorefrontShell store={store}>
       <div className="space-y-6">
-        <div>
-          <Link href="/products" className="text-xs font-semibold" style={{ color: theme.primary }}>
-            ← All Products
+        <div className="border-b pb-6" style={{ borderColor: theme.borderColor }}>
+          <Link
+            href="/products"
+            className="text-xs font-semibold uppercase tracking-[0.16em] hover:underline"
+            style={{ color: theme.primary }}
+          >
+            ← All Collections
           </Link>
-          <h1 className="mt-2 text-2xl font-bold">{currentCategory?.name ?? slug}</h1>
+          <h1 className="font-display mt-3 text-3xl font-semibold sm:text-5xl">
+            {currentCategory?.name ?? slug}
+          </h1>
           {currentCategory?.description && (
-            <p className="mt-1 text-sm" style={{ color: theme.mutedText }}>
+            <p
+              className="mt-2 max-w-2xl text-sm leading-relaxed"
+              style={{ color: theme.mutedText }}
+            >
               {currentCategory.description}
             </p>
           )}

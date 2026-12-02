@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
+import { ImageUploadField } from "../components/ImageUploadField";
 import { INDIAN_STATES, STORE_BUSINESS_CATEGORIES } from "../features/store-settings/constants";
 import { MERCHANT_STORES_QUERY_KEY, useMerchantStores } from "../hooks/useMerchantStores";
 import { merchantApiClient } from "../services/api";
@@ -216,6 +217,8 @@ export function StoreSettingsPage() {
 
   const primaryColorValue = watch("primaryColor");
   const accentColorValue = watch("accentColor");
+  const logoUrlValue = watch("logoUrl");
+  const faviconUrlValue = watch("faviconUrl");
 
   return (
     <section className="mx-auto max-w-4xl space-y-6">
@@ -599,39 +602,33 @@ export function StoreSettingsPage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="settings-logo" className="block text-xs font-medium text-slate-300">
-                Logo URL{" "}
-                <span className="text-slate-500">(https:// — file upload in Sprint 3)</span>
-              </label>
-              <input
-                id="settings-logo"
-                type="url"
-                className="w-full rounded-xl border border-violet-500/25 bg-[#0b051d] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
-                placeholder="https://example.com/logo.png"
-                {...register("logoUrl")}
-              />
-              {errors.logoUrl && <p className="text-xs text-rose-300">{errors.logoUrl.message}</p>}
-            </div>
+            <ImageUploadField
+              id="settings-logo"
+              storeId={activeStore.id}
+              purpose="logo"
+              label="Store Logo"
+              hint="square recommended"
+              value={logoUrlValue}
+              onChange={(url) => setValue("logoUrl", url, { shouldDirty: true })}
+              placeholder="https://example.com/logo.png"
+              aspect="square"
+              disabled={!canEdit || mutation.isPending}
+              error={errors.logoUrl?.message}
+            />
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="settings-favicon"
-                className="block text-xs font-medium text-slate-300"
-              >
-                Favicon URL <span className="text-slate-500">(optional)</span>
-              </label>
-              <input
-                id="settings-favicon"
-                type="url"
-                className="w-full rounded-xl border border-violet-500/25 bg-[#0b051d] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
-                placeholder="https://example.com/favicon.ico"
-                {...register("faviconUrl")}
-              />
-              {errors.faviconUrl && (
-                <p className="text-xs text-rose-300">{errors.faviconUrl.message}</p>
-              )}
-            </div>
+            <ImageUploadField
+              id="settings-favicon"
+              storeId={activeStore.id}
+              purpose="favicon"
+              label="Store Favicon"
+              hint="optional browser tab icon"
+              value={faviconUrlValue}
+              onChange={(url) => setValue("faviconUrl", url, { shouldDirty: true })}
+              placeholder="https://example.com/favicon.png"
+              aspect="square"
+              disabled={!canEdit || mutation.isPending}
+              error={errors.faviconUrl?.message}
+            />
           </div>
         </fieldset>
 

@@ -13,6 +13,7 @@ import { createThemesRouter } from "./themes/themes.routes.js";
 export interface V1RouterOptions {
   storefrontPaymentDeps?: StorefrontPaymentDeps;
   razorpayWebhookSecret?: string;
+  uploadsRootDir?: string;
 }
 
 export function createV1Router(
@@ -23,7 +24,10 @@ export function createV1Router(
   const router = Router();
 
   router.use("/auth", createAuthRouter(db, authenticate));
-  router.use("/stores", createStoresRouter(db, authenticate));
+  router.use(
+    "/stores",
+    createStoresRouter(db, authenticate, { uploadsRootDir: options.uploadsRootDir }),
+  );
   router.use("/themes", createThemesRouter(db, authenticate));
   router.use("/public", createPublicRouter(db));
   router.use("/storefront", createStorefrontRouter(db, options.storefrontPaymentDeps));

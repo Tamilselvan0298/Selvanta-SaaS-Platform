@@ -22,7 +22,12 @@ import {
   type UpdateStoreSettingsInput,
   type UpdateStoreThemeInput,
 } from "@selvanta/validation";
-import { Router, type RequestHandler } from "express";
+import express, { Router, type RequestHandler } from "express";
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  sanitizeUploadPurpose,
+  saveStoreImageUpload,
+} from "../../integrations/storage/local-storage.js";
 import { AppError } from "../../middleware/error-handler.js";
 import {
   createRequireDbUser,
@@ -62,7 +67,15 @@ import {
   updateAuthorizedStoreTheme,
 } from "./stores.service.js";
 
-export function createStoresRouter(db: PrismaClient, authenticate: RequestHandler): Router {
+export interface StoresRouterOptions {
+  uploadsRootDir?: string;
+}
+
+export function createStoresRouter(
+  db: PrismaClient,
+  authenticate: RequestHandler,
+  options: StoresRouterOptions = {},
+): Router {
   const router = Router();
   const requireDbUser = createRequireDbUser(db);
 
@@ -524,6 +537,37 @@ export function createStoresRouter(db: PrismaClient, authenticate: RequestHandle
           req.body as UpdateStorePaymentMethodsInput,
         );
         res.status(200).json({ success: true, data: config });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Media Uploads (tenant-scoped, magic-byte verified, local dev adapter / future GCS)
+  router.post(
+    "/:id/uploads",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    express.raw({
+      type: ["image/jpeg", "image/png", "image/webp", "image/avif", "application/octet-stream"],
+      limit: MAX_IMAGE_UPLOAD_BYTES,
+    }),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const purpose = sanitizeUploadPurpose(req.header("x-upload-purpose"));
+        const forwardedProto = req.header("x-forwarded-proto")?.split(",")[0]?.trim();
+        const protocol = forwardedProto || req.protocol || "http";
+        const host = req.header("host") ?? "localhost:8080";
+        const publicBaseUrl = `${protocol}://${host}`;
+        const asset = await saveStoreImageUpload({
+          storeId: req.tenant!.storeId,
+          buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+          purpose,
+          publicBaseUrl,
+          uploadsRootDir: options.uploadsRootDir,
+        });
+        res.status(201).json({ success: true, data: asset });
       } catch (error) {
         next(error);
       }

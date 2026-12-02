@@ -10,6 +10,7 @@ import type {
   CreateCategoryPayload,
   CreateProductPayload,
   HealthCheckResponse,
+  MediaUploadPurpose,
   Order,
   OrderStatus,
   PermissionSummary,
@@ -26,6 +27,7 @@ import type {
   UpdateStorePaymentMethodsPayload,
   UpdateStoreSettingsPayload,
   UpdateStoreThemePayload,
+  UploadedMediaAsset,
 } from "@selvanta/shared-types";
 
 export interface SyncUserProfilePayload {
@@ -450,6 +452,24 @@ export class SelvantaApiClient {
       {
         method: "PATCH",
         body: JSON.stringify({ status }),
+      },
+    );
+  }
+
+  public uploadStoreImage(
+    storeId: string,
+    file: Blob,
+    purpose: MediaUploadPurpose = "product",
+  ): Promise<ApiResponse<UploadedMediaAsset>> {
+    return this.request<ApiResponse<UploadedMediaAsset>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/uploads`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": file.type || "application/octet-stream",
+          "x-upload-purpose": purpose,
+        },
+        body: file,
       },
     );
   }

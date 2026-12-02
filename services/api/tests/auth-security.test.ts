@@ -39,6 +39,10 @@ describe("Authentication and security boundaries", () => {
         method: "patch" as const,
         path: "/api/v1/stores/11111111-1111-4111-8111-111111111111/payment-methods",
       },
+      {
+        method: "post" as const,
+        path: "/api/v1/stores/11111111-1111-4111-8111-111111111111/uploads",
+      },
     ];
 
     for (const endpoint of endpoints) {
