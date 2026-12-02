@@ -20,6 +20,12 @@ enum MemberRole {
   STAFF
 }
 
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
 model User {
   id          String        @id @default(uuid()) @db.Uuid
   firebaseUid String        @unique @map("firebase_uid")
@@ -51,11 +57,13 @@ model Store {
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
-  owner    User           @relation("StoreOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  members  StoreMember[]
-  settings StoreSettings?
-  theme    StoreTheme?
-  domains  StoreDomain[]
+  owner      User           @relation("StoreOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members    StoreMember[]
+  settings   StoreSettings?
+  theme      StoreTheme?
+  domains    StoreDomain[]
+  categories Category[]
+  products   Product[]
 
   @@index([ownerId])
   @@index([status])
@@ -140,6 +148,90 @@ model StoreDomain {
 
   @@index([storeId])
   @@map("store_domains")
+}
+
+model Category {
+  id          String    @id @default(uuid()) @db.Uuid
+  storeId     String    @map("store_id") @db.Uuid
+  name        String
+  slug        String
+  description String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([storeId, slug])
+  @@index([storeId])
+  @@map("categories")
+}
+
+model Product {
+  id          String           @id @default(uuid()) @db.Uuid
+  storeId     String           @map("store_id") @db.Uuid
+  categoryId  String?          @map("category_id") @db.Uuid
+  name        String
+  slug        String
+  sku         String?
+  description String?
+  price       BigInt
+  salePrice   BigInt?          @map("sale_price")
+  status      ProductStatus    @default(DRAFT)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  store    Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  category Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  images   ProductImage[]
+  variants ProductVariant[]
+
+  @@unique([storeId, slug])
+  @@index([storeId, status])
+  @@index([storeId, categoryId])
+  @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  url       String
+  altText   String?  @map("alt_text")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+model ProductVariant {
+  id         String     @id @default(uuid()) @db.Uuid
+  productId  String     @map("product_id") @db.Uuid
+  title      String     @default("Default")
+  sku        String?
+  attributes Json
+  price      BigInt
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory Inventory?
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+model Inventory {
+  id        String         @id @default(uuid()) @db.Uuid
+  variantId String         @unique @map("variant_id") @db.Uuid
+  quantity  Int            @default(0)
+  reserved  Int            @default(0)
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@map("inventories")
 }
 
 model StoreMember {

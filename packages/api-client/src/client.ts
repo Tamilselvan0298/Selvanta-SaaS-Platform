@@ -3,14 +3,19 @@ import type {
   ApiResponse,
   AuthUser,
   AuthUserWithMemberships,
+  Category,
+  CreateCategoryPayload,
+  CreateProductPayload,
   HealthCheckResponse,
   PermissionSummary,
+  Product,
   PublicStoreSummary,
   Store,
   StoreSettings,
   StoreThemeConfig,
   StoreWithRole,
   ThemeSummary,
+  UpdateProductPayload,
   UpdateStoreSettingsPayload,
   UpdateStoreThemePayload,
 } from "@selvanta/shared-types";
@@ -210,6 +215,75 @@ export class SelvantaApiClient {
     return this.request<ApiResponse<Store>>(
       `/api/v1/stores/${encodeURIComponent(storeId)}/unpublish`,
       { method: "POST" },
+    );
+  }
+
+  public listCategories(storeId: string): Promise<ApiResponse<Category[]>> {
+    return this.request<ApiResponse<Category[]>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/categories`,
+    );
+  }
+
+  public createCategory(
+    storeId: string,
+    payload: CreateCategoryPayload,
+  ): Promise<ApiResponse<Category>> {
+    return this.request<ApiResponse<Category>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/categories`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  public deleteCategory(
+    storeId: string,
+    categoryId: string,
+  ): Promise<ApiResponse<{ deleted: true }>> {
+    return this.request<ApiResponse<{ deleted: true }>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/categories/${encodeURIComponent(categoryId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  public listProducts(storeId: string): Promise<ApiResponse<Product[]>> {
+    return this.request<ApiResponse<Product[]>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/products`,
+    );
+  }
+
+  public createProduct(
+    storeId: string,
+    payload: CreateProductPayload,
+  ): Promise<ApiResponse<Product>> {
+    return this.request<ApiResponse<Product>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/products`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  public updateProduct(
+    storeId: string,
+    productId: string,
+    payload: UpdateProductPayload,
+  ): Promise<ApiResponse<Product>> {
+    return this.request<ApiResponse<Product>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/products/${encodeURIComponent(productId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  public archiveProduct(storeId: string, productId: string): Promise<ApiResponse<Product>> {
+    return this.request<ApiResponse<Product>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/products/${encodeURIComponent(productId)}`,
+      { method: "DELETE" },
     );
   }
 

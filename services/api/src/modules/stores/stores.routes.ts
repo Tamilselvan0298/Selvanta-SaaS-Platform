@@ -1,21 +1,44 @@
 import type { PrismaClient } from "@prisma/client";
 import {
+  createCategorySchema,
+  createProductSchema,
   createStoreSchema,
+  updateCategorySchema,
+  updateProductSchema,
   updateStoreSchema,
   updateStoreSettingsSchema,
   updateStoreThemeSchema,
+  uuidSchema,
+  type CreateCategoryInput,
+  type CreateProductInput,
   type CreateStoreInput,
+  type UpdateCategoryInput,
+  type UpdateProductInput,
   type UpdateStoreInput,
   type UpdateStoreSettingsInput,
   type UpdateStoreThemeInput,
 } from "@selvanta/validation";
 import { Router, type RequestHandler } from "express";
+import { AppError } from "../../middleware/error-handler.js";
 import {
   createRequireDbUser,
   createRequireStoreRole,
   type TenantRequest,
 } from "../../middleware/tenant.js";
 import { validateBody } from "../../middleware/validate.js";
+import {
+  createStoreCategory,
+  deleteStoreCategory,
+  listStoreCategories,
+  updateStoreCategory,
+} from "../categories/categories.service.js";
+import {
+  archiveStoreProduct,
+  createStoreProduct,
+  getStoreProduct,
+  listStoreProducts,
+  updateStoreProduct,
+} from "../products/products.service.js";
 import {
   createStoreForOwner,
   getAuthorizedStore,
@@ -216,6 +239,185 @@ export function createStoresRouter(db: PrismaClient, authenticate: RequestHandle
           success: true,
           data: store,
         });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Categories (tenant-scoped)
+  router.get(
+    "/:id/categories",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const categories = await listStoreCategories(db, req.tenant!.storeId);
+        res.status(200).json({ success: true, data: categories });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:id/categories",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    validateBody(createCategorySchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const category = await createStoreCategory(
+          db,
+          req.tenant!.storeId,
+          req.body as CreateCategoryInput,
+        );
+        res.status(201).json({ success: true, data: category });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.patch(
+    "/:id/categories/:categoryId",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    validateBody(updateCategorySchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.categoryId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_CATEGORY_ID", "Category ID must be a valid UUID.");
+        }
+        const category = await updateStoreCategory(
+          db,
+          req.tenant!.storeId,
+          parsedId.data,
+          req.body as UpdateCategoryInput,
+        );
+        res.status(200).json({ success: true, data: category });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.delete(
+    "/:id/categories/:categoryId",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.categoryId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_CATEGORY_ID", "Category ID must be a valid UUID.");
+        }
+        await deleteStoreCategory(db, req.tenant!.storeId, parsedId.data);
+        res.status(200).json({ success: true, data: { deleted: true } });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Products & Inventory (tenant-scoped)
+  router.get(
+    "/:id/products",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const products = await listStoreProducts(db, req.tenant!.storeId);
+        res.status(200).json({ success: true, data: products });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:id/products",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    validateBody(createProductSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const product = await createStoreProduct(
+          db,
+          req.tenant!.storeId,
+          req.body as CreateProductInput,
+        );
+        res.status(201).json({ success: true, data: product });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get(
+    "/:id/products/:productId",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.productId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_PRODUCT_ID", "Product ID must be a valid UUID.");
+        }
+        const product = await getStoreProduct(db, req.tenant!.storeId, parsedId.data);
+        res.status(200).json({ success: true, data: product });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.patch(
+    "/:id/products/:productId",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    validateBody(updateProductSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.productId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_PRODUCT_ID", "Product ID must be a valid UUID.");
+        }
+        const product = await updateStoreProduct(
+          db,
+          req.tenant!.storeId,
+          parsedId.data,
+          req.body as UpdateProductInput,
+        );
+        res.status(200).json({ success: true, data: product });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.delete(
+    "/:id/products/:productId",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.productId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_PRODUCT_ID", "Product ID must be a valid UUID.");
+        }
+        const archived = await archiveStoreProduct(db, req.tenant!.storeId, parsedId.data);
+        res.status(200).json({ success: true, data: archived });
       } catch (error) {
         next(error);
       }

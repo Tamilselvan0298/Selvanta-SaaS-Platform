@@ -11,6 +11,30 @@ export interface Category {
   storeId: string;
   name: string;
   slug: string;
+  description: string | null;
+  productCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductImage {
+  id: string;
+  productId: string;
+  url: string;
+  altText: string | null;
+  sortOrder: number;
+}
+
+export interface ProductVariantWithInventory {
+  id: string;
+  productId: string;
+  title: string;
+  sku: string | null;
+  attributes: Record<string, string>;
+  pricePaise: PaiseAmount;
+  quantity: number;
+  reserved: number;
+  available: number;
   createdAt: string;
 }
 
@@ -18,6 +42,8 @@ export interface Product {
   id: string;
   storeId: string;
   categoryId: string | null;
+  categoryName?: string | null;
+  categorySlug?: string | null;
   name: string;
   slug: string;
   sku: string | null;
@@ -25,23 +51,41 @@ export interface Product {
   pricePaise: PaiseAmount;
   salePricePaise: PaiseAmount | null;
   status: ProductStatus;
+  images: ProductImage[];
+  variants: ProductVariantWithInventory[];
+  totalAvailableStock: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface ProductVariant {
-  id: string;
-  productId: string;
-  sku: string | null;
-  attributes: Record<string, string>;
+export interface CreateCategoryPayload {
+  name: string;
+  slug: string;
+  description?: string | null;
+}
+
+export interface CreateProductPayload {
+  categoryId?: string | null;
+  name: string;
+  slug: string;
+  sku?: string | null;
+  description?: string | null;
   pricePaise: PaiseAmount;
-  createdAt: string;
+  salePricePaise?: PaiseAmount | null;
+  status?: ProductStatus;
+  stockQuantity?: number;
+  imageUrl?: string | null;
 }
 
-export interface InventoryRecord {
-  id: string;
-  variantId: string;
-  quantity: number;
-  reserved: number;
-  updatedAt: string;
+export interface UpdateProductPayload {
+  categoryId?: string | null;
+  name?: string;
+  slug?: string;
+  sku?: string | null;
+  description?: string | null;
+  pricePaise?: PaiseAmount;
+  salePricePaise?: PaiseAmount | null;
+  status?: ProductStatus;
+  stockQuantity?: number;
+  imageUrl?: string | null;
 }

@@ -3,9 +3,11 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/layout/ProtectedRoute";
 import { AuthProvider } from "./contexts/AuthContext";
 import { DashboardLayout } from "./layouts/DashboardLayout";
+import { CategoriesPage } from "./pages/CategoriesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ProductsPage } from "./pages/ProductsPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { StoreDesignPage } from "./pages/StoreDesignPage";
 import { StoreSettingsPage } from "./pages/StoreSettingsPage";
@@ -33,6 +35,26 @@ export function App() {
                 <ProtectedRoute>
                   <DashboardLayout>
                     <OverviewPage />
+                  </DashboardLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/products"
+              element={
+                <ProtectedRoute>
+                  <DashboardLayout>
+                    <ProductsPage />
+                  </DashboardLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/categories"
+              element={
+                <ProtectedRoute>
+                  <DashboardLayout>
+                    <CategoriesPage />
                   </DashboardLayout>
                 </ProtectedRoute>
               }
