@@ -13,15 +13,13 @@ const ACTIVE_NAV_ITEMS = [
   { to: "/", label: "Overview", end: true },
   { to: "/products", label: "Products", end: false },
   { to: "/categories", label: "Categories", end: false },
+  { to: "/orders", label: "Orders", end: false },
   { to: "/design", label: "Store Design", end: false },
   { to: "/settings", label: "Store Settings", end: false },
   { to: "/onboarding", label: "Create Store", end: false },
 ];
 
-const UPCOMING_NAV_ITEMS = [
-  { label: "Orders", sprint: "Sprint 5" },
-  { label: "Subscription", sprint: "Sprint 7" },
-];
+const UPCOMING_NAV_ITEMS = [{ label: "Subscription", sprint: "Sprint 7" }];
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const { profile, firebaseUser, syncError, logout, refreshProfile } = useAuth();

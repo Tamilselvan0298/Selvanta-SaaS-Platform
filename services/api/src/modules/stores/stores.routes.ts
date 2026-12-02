@@ -4,6 +4,7 @@ import {
   createProductSchema,
   createStoreSchema,
   updateCategorySchema,
+  updateOrderStatusSchema,
   updateProductSchema,
   updateStoreSchema,
   updateStoreSettingsSchema,
@@ -13,6 +14,7 @@ import {
   type CreateProductInput,
   type CreateStoreInput,
   type UpdateCategoryInput,
+  type UpdateOrderStatusInput,
   type UpdateProductInput,
   type UpdateStoreInput,
   type UpdateStoreSettingsInput,
@@ -32,6 +34,11 @@ import {
   listStoreCategories,
   updateStoreCategory,
 } from "../categories/categories.service.js";
+import {
+  getStoreOrder,
+  listStoreOrders,
+  updateStoreOrderStatus,
+} from "../orders/orders.service.js";
 import {
   archiveStoreProduct,
   createStoreProduct,
@@ -418,6 +425,66 @@ export function createStoresRouter(db: PrismaClient, authenticate: RequestHandle
         }
         const archived = await archiveStoreProduct(db, req.tenant!.storeId, parsedId.data);
         res.status(200).json({ success: true, data: archived });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Orders (tenant-scoped)
+  router.get(
+    "/:id/orders",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const orders = await listStoreOrders(db, req.tenant!.storeId);
+        res.status(200).json({ success: true, data: orders });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get(
+    "/:id/orders/:orderId",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.orderId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_ORDER_ID", "Order ID must be a valid UUID.");
+        }
+        const order = await getStoreOrder(db, req.tenant!.storeId, parsedId.data);
+        res.status(200).json({ success: true, data: order });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.patch(
+    "/:id/orders/:orderId/status",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    validateBody(updateOrderStatusSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.orderId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_ORDER_ID", "Order ID must be a valid UUID.");
+        }
+        const order = await updateStoreOrderStatus(
+          db,
+          req.tenant!.storeId,
+          parsedId.data,
+          (req.body as UpdateOrderStatusInput).status,
+        );
+        res.status(200).json({ success: true, data: order });
       } catch (error) {
         next(error);
       }

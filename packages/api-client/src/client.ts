@@ -3,10 +3,14 @@ import type {
   ApiResponse,
   AuthUser,
   AuthUserWithMemberships,
+  CartView,
   Category,
+  CheckoutOrderPayload,
   CreateCategoryPayload,
   CreateProductPayload,
   HealthCheckResponse,
+  Order,
+  OrderStatus,
   PermissionSummary,
   Product,
   PublicStoreSummary,
@@ -289,10 +293,134 @@ export class SelvantaApiClient {
 
   public getPublicStore(hostname: string): Promise<ApiResponse<PublicStoreSummary>> {
     return this.request<ApiResponse<PublicStoreSummary>>("/api/v1/public/store", {
-      headers: {
-        "x-forwarded-host": hostname,
-      },
+      headers: { "x-forwarded-host": hostname },
     });
+  }
+
+  public getPublicCategories(hostname: string): Promise<ApiResponse<Category[]>> {
+    return this.request<ApiResponse<Category[]>>("/api/v1/public/categories", {
+      headers: { "x-forwarded-host": hostname },
+    });
+  }
+
+  public getPublicProducts(
+    hostname: string,
+    params?: { category?: string; q?: string; sort?: string },
+  ): Promise<ApiResponse<Product[]>> {
+    const search = new URLSearchParams();
+    if (params?.category) search.set("category", params.category);
+    if (params?.q) search.set("q", params.q);
+    if (params?.sort) search.set("sort", params.sort);
+    const qs = search.toString();
+    return this.request<ApiResponse<Product[]>>(`/api/v1/public/products${qs ? `?${qs}` : ""}`, {
+      headers: { "x-forwarded-host": hostname },
+    });
+  }
+
+  public getPublicProduct(hostname: string, slug: string): Promise<ApiResponse<Product>> {
+    return this.request<ApiResponse<Product>>(
+      `/api/v1/public/products/${encodeURIComponent(slug)}`,
+      {
+        headers: { "x-forwarded-host": hostname },
+      },
+    );
+  }
+
+  public getDevPublishedStores(): Promise<ApiResponse<Array<{ name: string; slug: string }>>> {
+    return this.request<ApiResponse<Array<{ name: string; slug: string }>>>(
+      "/api/v1/public/dev-stores",
+    );
+  }
+
+  public createStorefrontCart(hostname?: string): Promise<ApiResponse<CartView>> {
+    return this.request<ApiResponse<CartView>>("/api/v1/storefront/cart", {
+      method: "POST",
+      ...(hostname ? { headers: { "x-forwarded-host": hostname } } : {}),
+    });
+  }
+
+  public getStorefrontCart(cartId: string, hostname?: string): Promise<ApiResponse<CartView>> {
+    return this.request<ApiResponse<CartView>>(
+      `/api/v1/storefront/cart/${encodeURIComponent(cartId)}`,
+      hostname ? { headers: { "x-forwarded-host": hostname } } : {},
+    );
+  }
+
+  public addStorefrontCartItem(
+    cartId: string,
+    variantId: string,
+    quantity: number,
+    hostname?: string,
+  ): Promise<ApiResponse<CartView>> {
+    return this.request<ApiResponse<CartView>>(
+      `/api/v1/storefront/cart/${encodeURIComponent(cartId)}/items`,
+      {
+        method: "POST",
+        body: JSON.stringify({ variantId, quantity }),
+        ...(hostname ? { headers: { "x-forwarded-host": hostname } } : {}),
+      },
+    );
+  }
+
+  public updateStorefrontCartItem(
+    cartId: string,
+    itemId: string,
+    quantity: number,
+    hostname?: string,
+  ): Promise<ApiResponse<CartView>> {
+    return this.request<ApiResponse<CartView>>(
+      `/api/v1/storefront/cart/${encodeURIComponent(cartId)}/items/${encodeURIComponent(itemId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ quantity }),
+        ...(hostname ? { headers: { "x-forwarded-host": hostname } } : {}),
+      },
+    );
+  }
+
+  public removeStorefrontCartItem(
+    cartId: string,
+    itemId: string,
+    hostname?: string,
+  ): Promise<ApiResponse<CartView>> {
+    return this.request<ApiResponse<CartView>>(
+      `/api/v1/storefront/cart/${encodeURIComponent(cartId)}/items/${encodeURIComponent(itemId)}`,
+      {
+        method: "DELETE",
+        ...(hostname ? { headers: { "x-forwarded-host": hostname } } : {}),
+      },
+    );
+  }
+
+  public checkoutStorefrontOrder(
+    payload: CheckoutOrderPayload,
+    hostname?: string,
+  ): Promise<ApiResponse<Order>> {
+    return this.request<ApiResponse<Order>>("/api/v1/storefront/checkout", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      ...(hostname ? { headers: { "x-forwarded-host": hostname } } : {}),
+    });
+  }
+
+  public listOrders(storeId: string): Promise<ApiResponse<Order[]>> {
+    return this.request<ApiResponse<Order[]>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/orders`,
+    );
+  }
+
+  public updateOrderStatus(
+    storeId: string,
+    orderId: string,
+    status: OrderStatus,
+  ): Promise<ApiResponse<Order>> {
+    return this.request<ApiResponse<Order>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/orders/${encodeURIComponent(orderId)}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      },
+    );
   }
 }
 

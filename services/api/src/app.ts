@@ -26,11 +26,35 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const authenticate = createAuthenticateMiddleware(options.verifyIdToken);
   const shouldRateLimit = options.enableRateLimit ?? env.NODE_ENV !== "test";
 
+  const allowedOrigins = new Set([
+    env.APP_URL,
+    env.MERCHANT_APP_URL,
+    env.ADMIN_APP_URL,
+    env.STOREFRONT_URL,
+  ]);
+
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(
     cors({
-      origin: [env.APP_URL, env.MERCHANT_APP_URL, env.ADMIN_APP_URL, env.STOREFRONT_URL],
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (allowedOrigins.has(origin)) {
+          callback(null, true);
+          return;
+        }
+        if (
+          env.NODE_ENV !== "production" &&
+          /^http:\/\/[a-z0-9-]+\.localhost(?::\d+)?$/.test(origin)
+        ) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
     }),
   );

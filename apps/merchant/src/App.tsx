@@ -6,6 +6,7 @@ import { DashboardLayout } from "./layouts/DashboardLayout";
 import { CategoriesPage } from "./pages/CategoriesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
+import { OrdersPage } from "./pages/OrdersPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -55,6 +56,16 @@ export function App() {
                 <ProtectedRoute>
                   <DashboardLayout>
                     <CategoriesPage />
+                  </DashboardLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/orders"
+              element={
+                <ProtectedRoute>
+                  <DashboardLayout>
+                    <OrdersPage />
                   </DashboardLayout>
                 </ProtectedRoute>
               }
