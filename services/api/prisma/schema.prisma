@@ -59,6 +59,27 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  PENDING_PAYMENT
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum SubscriptionCheckoutStatus {
+  PENDING_PAYMENT
+  PAID
+  PROVISIONED
+  FAILED
+}
+
 model User {
   id          String        @id @default(uuid()) @db.Uuid
   firebaseUid String        @unique @map("firebase_uid")
@@ -68,8 +89,9 @@ model User {
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @updatedAt @map("updated_at")
 
-  memberships StoreMember[]
-  ownedStores Store[]       @relation("StoreOwner")
+  memberships           StoreMember[]
+  ownedStores           Store[]                @relation("StoreOwner")
+  subscriptionCheckouts SubscriptionCheckout[]
 
   @@map("users")
 }
@@ -100,8 +122,10 @@ model Store {
   customers       Customer[]
   carts           Cart[]
   orders          Order[]
-  paymentAccounts PaymentAccount[]
-  payments        Payment[]
+  paymentAccounts       PaymentAccount[]
+  payments              Payment[]
+  subscription          Subscription?
+  subscriptionCheckouts SubscriptionCheckout[]
 
   @@index([ownerId])
   @@index([status])
@@ -431,4 +455,79 @@ model StoreMember {
   @@unique([storeId, userId])
   @@index([userId])
   @@map("store_members")
+}
+
+model Plan {
+  id                  String   @id @default(uuid()) @db.Uuid
+  code                String   @unique
+  name                String
+  tagline             String
+  monthlyPricePaise   BigInt   @map("monthly_price_paise")
+  yearlyPricePaise    BigInt   @map("yearly_price_paise")
+  maxProducts         Int      @map("max_products")
+  maxStaff            Int      @map("max_staff")
+  customDomainEnabled Boolean  @default(false) @map("custom_domain_enabled")
+  features            Json
+  isPopular           Boolean  @default(false) @map("is_popular")
+  isActive            Boolean  @default(true) @map("is_active")
+  sortOrder           Int      @default(0) @map("sort_order")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  subscriptions Subscription[]
+  checkouts     SubscriptionCheckout[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  storeId            String             @unique @map("store_id") @db.Uuid
+  planId             String             @map("plan_id") @db.Uuid
+  billingCycle       BillingCycle       @default(MONTHLY) @map("billing_cycle")
+  status             SubscriptionStatus @default(ACTIVE)
+  amountPaise        BigInt             @map("amount_paise")
+  currency           String             @default("INR")
+  currentPeriodStart DateTime           @map("current_period_start")
+  currentPeriodEnd   DateTime           @map("current_period_end")
+  cancelAtPeriodEnd  Boolean            @default(false) @map("cancel_at_period_end")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  plan  Plan  @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([planId])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+model SubscriptionCheckout {
+  id                 String                     @id @default(uuid()) @db.Uuid
+  planId             String                     @map("plan_id") @db.Uuid
+  billingCycle       BillingCycle               @default(MONTHLY) @map("billing_cycle")
+  amountPaise        BigInt                     @map("amount_paise")
+  currency           String                     @default("INR")
+  status             SubscriptionCheckoutStatus @default(PENDING_PAYMENT)
+  ownerName          String                     @map("owner_name")
+  ownerEmail         String                     @map("owner_email")
+  ownerPhone         String                     @map("owner_phone")
+  storeName          String                     @map("store_name")
+  storeSlug          String                     @map("store_slug")
+  provider           String                     @default("RAZORPAY")
+  providerOrderId    String?                    @unique @map("provider_order_id")
+  providerPaymentId  String?                    @unique @map("provider_payment_id")
+  provisionedStoreId String?                    @map("provisioned_store_id") @db.Uuid
+  provisionedUserId  String?                    @map("provisioned_user_id") @db.Uuid
+  createdAt          DateTime                   @default(now()) @map("created_at")
+  updatedAt          DateTime                   @updatedAt @map("updated_at")
+
+  plan             Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  provisionedStore Store? @relation(fields: [provisionedStoreId], references: [id], onDelete: SetNull)
+  provisionedUser  User?  @relation(fields: [provisionedUserId], references: [id], onDelete: SetNull)
+
+  @@index([ownerEmail])
+  @@index([storeSlug])
+  @@index([status])
+  @@map("subscription_checkouts")
 }

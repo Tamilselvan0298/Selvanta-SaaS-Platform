@@ -20,6 +20,15 @@ export type RazorpayOrderCreator = (
   params: RazorpayOrderCreateParams,
 ) => Promise<RazorpayOrderResult>;
 
+export function getRazorpayConfig(): { keyId: string; keySecret: string } | null {
+  const keyId = env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = env.RAZORPAY_KEY_SECRET?.trim();
+  if (!keyId || !keySecret) {
+    return null;
+  }
+  return { keyId, keySecret };
+}
+
 function constantTimeHexEquals(expectedHex: string, actualHex: string): boolean {
   const expected = Buffer.from(expectedHex.trim().toLowerCase(), "utf8");
   const actual = Buffer.from(actualHex.trim().toLowerCase(), "utf8");

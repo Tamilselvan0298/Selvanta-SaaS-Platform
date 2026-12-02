@@ -2,7 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  background-color: #0b051d;
-  color: #f8fafc;
+@layer base {
+  body {
+    background-color: #090418;
+    color: #f8fafc;
+    font-family:
+      var(--font-sans),
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      sans-serif;
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display), Georgia, "Times New Roman", serif;
+  }
 }

@@ -13,6 +13,7 @@ import { ProductsPage } from "./pages/ProductsPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { StoreDesignPage } from "./pages/StoreDesignPage";
 import { StoreSettingsPage } from "./pages/StoreSettingsPage";
+import { SubscriptionPage } from "./pages/SubscriptionPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -97,6 +98,16 @@ export function App() {
                 <ProtectedRoute>
                   <DashboardLayout>
                     <StoreSettingsPage />
+                  </DashboardLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/subscription"
+              element={
+                <ProtectedRoute>
+                  <DashboardLayout>
+                    <SubscriptionPage />
                   </DashboardLayout>
                 </ProtectedRoute>
               }

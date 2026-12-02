@@ -9,25 +9,32 @@ import type {
   CheckoutResult,
   CreateCategoryPayload,
   CreateProductPayload,
+  CreatePublicSubscriptionCheckoutPayload,
   HealthCheckResponse,
   MediaUploadPurpose,
   Order,
   OrderStatus,
   PermissionSummary,
   Product,
+  ProvisionedClientResult,
   PublicPaymentMethodsConfig,
   PublicStoreSummary,
+  PublicSubscriptionCheckoutSession,
   Store,
   StorePaymentMethodsConfig,
   StoreSettings,
+  StoreSubscriptionSummary,
+  StoreSubscriptionUpgradeSession,
   StoreThemeConfig,
   StoreWithRole,
+  SubscriptionPlan,
   ThemeSummary,
   UpdateProductPayload,
   UpdateStorePaymentMethodsPayload,
   UpdateStoreSettingsPayload,
   UpdateStoreThemePayload,
   UploadedMediaAsset,
+  VerifySubscriptionPaymentPayload,
 } from "@selvanta/shared-types";
 
 export interface SyncUserProfilePayload {
@@ -470,6 +477,68 @@ export class SelvantaApiClient {
           "x-upload-purpose": purpose,
         },
         body: file,
+      },
+    );
+  }
+
+  public listPublicPlans(): Promise<ApiResponse<SubscriptionPlan[]>> {
+    return this.request<ApiResponse<SubscriptionPlan[]>>("/api/v1/public/plans");
+  }
+
+  public createPublicSubscriptionCheckout(
+    payload: CreatePublicSubscriptionCheckoutPayload,
+  ): Promise<ApiResponse<PublicSubscriptionCheckoutSession>> {
+    return this.request<ApiResponse<PublicSubscriptionCheckoutSession>>(
+      "/api/v1/public/subscriptions/checkout",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  public verifyPublicSubscriptionCheckout(
+    checkoutId: string,
+    payload: VerifySubscriptionPaymentPayload,
+  ): Promise<ApiResponse<ProvisionedClientResult>> {
+    return this.request<ApiResponse<ProvisionedClientResult>>(
+      `/api/v1/public/subscriptions/checkout/${encodeURIComponent(checkoutId)}/verify`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  public getStoreSubscription(storeId: string): Promise<ApiResponse<StoreSubscriptionSummary>> {
+    return this.request<ApiResponse<StoreSubscriptionSummary>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/subscription`,
+    );
+  }
+
+  public createStoreSubscriptionUpgrade(
+    storeId: string,
+    payload: { planCode: string; billingCycle: "MONTHLY" | "YEARLY" },
+  ): Promise<ApiResponse<StoreSubscriptionUpgradeSession>> {
+    return this.request<ApiResponse<StoreSubscriptionUpgradeSession>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/subscription/upgrade`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  public verifyStoreSubscriptionUpgrade(
+    storeId: string,
+    checkoutId: string,
+    payload: VerifySubscriptionPaymentPayload,
+  ): Promise<ApiResponse<StoreSubscriptionSummary>> {
+    return this.request<ApiResponse<StoreSubscriptionSummary>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/subscription/upgrade/${encodeURIComponent(checkoutId)}/verify`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
       },
     );
   }

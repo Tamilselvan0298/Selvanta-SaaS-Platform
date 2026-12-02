@@ -17,10 +17,9 @@ const ACTIVE_NAV_ITEMS = [
   { to: "/payments", label: "Payments", end: false },
   { to: "/design", label: "Store Design", end: false },
   { to: "/settings", label: "Store Settings", end: false },
+  { to: "/subscription", label: "Subscription", end: false },
   { to: "/onboarding", label: "Create Store", end: false },
 ];
-
-const UPCOMING_NAV_ITEMS = [{ label: "Subscription", sprint: "Sprint 7" }];
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const { profile, firebaseUser, syncError, logout, refreshProfile } = useAuth();
@@ -77,21 +76,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               >
                 {item.label}
               </NavLink>
-            ))}
-          </div>
-
-          <div className="space-y-1">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Upcoming Modules
-            </p>
-            {UPCOMING_NAV_ITEMS.map((item) => (
-              <div
-                key={item.label}
-                className="flex items-center justify-between rounded-xl px-3 py-2 text-sm text-slate-500"
-              >
-                <span>{item.label}</span>
-                <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px]">{item.sprint}</span>
-              </div>
             ))}
           </div>
         </nav>

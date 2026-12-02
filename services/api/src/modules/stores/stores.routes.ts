@@ -3,6 +3,7 @@ import {
   createCategorySchema,
   createProductSchema,
   createStoreSchema,
+  createStoreUpgradeCheckoutSchema,
   updateCategorySchema,
   updateOrderStatusSchema,
   updateProductSchema,
@@ -11,9 +12,11 @@ import {
   updateStoreSettingsSchema,
   updateStoreThemeSchema,
   uuidSchema,
+  verifySubscriptionPaymentSchema,
   type CreateCategoryInput,
   type CreateProductInput,
   type CreateStoreInput,
+  type CreateStoreUpgradeCheckoutInput,
   type UpdateCategoryInput,
   type UpdateOrderStatusInput,
   type UpdateProductInput,
@@ -21,6 +24,7 @@ import {
   type UpdateStorePaymentMethodsInput,
   type UpdateStoreSettingsInput,
   type UpdateStoreThemeInput,
+  type VerifySubscriptionPaymentInput,
 } from "@selvanta/validation";
 import express, { Router, type RequestHandler } from "express";
 import {
@@ -48,6 +52,12 @@ import {
 } from "../orders/orders.service.js";
 import { getStorePaymentMethods, updateStorePaymentMethods } from "../payments/payments.service.js";
 import {
+  createStoreSubscriptionUpgradeCheckout,
+  getStoreSubscriptionSummary,
+  verifyStoreSubscriptionUpgrade,
+  type SubscriptionServiceDeps,
+} from "../subscriptions/subscriptions.service.js";
+import {
   archiveStoreProduct,
   createStoreProduct,
   getStoreProduct,
@@ -69,6 +79,7 @@ import {
 
 export interface StoresRouterOptions {
   uploadsRootDir?: string;
+  subscriptionDeps?: SubscriptionServiceDeps;
 }
 
 export function createStoresRouter(
@@ -568,6 +579,69 @@ export function createStoresRouter(
           uploadsRootDir: options.uploadsRootDir,
         });
         res.status(201).json({ success: true, data: asset });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Store Subscription & Plan Upgrades (tenant-scoped)
+  router.get(
+    "/:id/subscription",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const summary = await getStoreSubscriptionSummary(db, req.tenant!.storeId);
+        res.status(200).json({ success: true, data: summary });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:id/subscription/upgrade",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN"]),
+    validateBody(createStoreUpgradeCheckoutSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const session = await createStoreSubscriptionUpgradeCheckout(
+          db,
+          req.tenant!.storeId,
+          req.body as CreateStoreUpgradeCheckoutInput,
+          options.subscriptionDeps,
+        );
+        res.status(201).json({ success: true, data: session });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:id/subscription/upgrade/:checkoutId/verify",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN"]),
+    validateBody(verifySubscriptionPaymentSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.checkoutId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_CHECKOUT_ID", "Checkout ID must be a valid UUID.");
+        }
+        const summary = await verifyStoreSubscriptionUpgrade(
+          db,
+          req.tenant!.storeId,
+          parsedId.data,
+          req.body as VerifySubscriptionPaymentInput,
+          options.subscriptionDeps,
+        );
+        res.status(200).json({ success: true, data: summary });
       } catch (error) {
         next(error);
       }

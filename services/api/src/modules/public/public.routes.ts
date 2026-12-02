@@ -1,7 +1,22 @@
 import type { PrismaClient } from "@prisma/client";
+import {
+  createPublicSubscriptionCheckoutSchema,
+  uuidSchema,
+  verifySubscriptionPaymentSchema,
+  type CreatePublicSubscriptionCheckoutInput,
+  type VerifySubscriptionPaymentInput,
+} from "@selvanta/validation";
 import { Router, type Request } from "express";
 import { env } from "../../config/env.js";
+import { AppError } from "../../middleware/error-handler.js";
+import { validateBody } from "../../middleware/validate.js";
 import { getPublicPaymentMethods } from "../payments/payments.service.js";
+import {
+  createPublicSubscriptionCheckout,
+  listActivePlans,
+  verifyAndProvisionSubscriptionCheckout,
+  type SubscriptionServiceDeps,
+} from "../subscriptions/subscriptions.service.js";
 import {
   getPublicProductBySlug,
   listDevPublishedStores,
@@ -18,8 +33,60 @@ export function getStorefrontHostHeader(req: Request): string | undefined {
   return req.headers.host;
 }
 
-export function createPublicRouter(db: PrismaClient): Router {
+export function createPublicRouter(
+  db: PrismaClient,
+  subscriptionDeps: SubscriptionServiceDeps = {},
+): Router {
   const router = Router();
+
+  // Public SaaS subscription plans & self-serve client onboarding checkout
+  router.get("/plans", async (_req, res, next) => {
+    try {
+      const plans = await listActivePlans(db);
+      res.status(200).json({ success: true, data: plans });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/subscriptions/checkout",
+    validateBody(createPublicSubscriptionCheckoutSchema),
+    async (req, res, next) => {
+      try {
+        const session = await createPublicSubscriptionCheckout(
+          db,
+          req.body as CreatePublicSubscriptionCheckoutInput,
+          subscriptionDeps,
+        );
+        res.status(201).json({ success: true, data: session });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/subscriptions/checkout/:checkoutId/verify",
+    validateBody(verifySubscriptionPaymentSchema),
+    async (req, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.checkoutId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_CHECKOUT_ID", "Checkout ID must be a valid UUID.");
+        }
+        const result = await verifyAndProvisionSubscriptionCheckout(
+          db,
+          parsedId.data,
+          req.body as VerifySubscriptionPaymentInput,
+          subscriptionDeps,
+        );
+        res.status(200).json({ success: true, data: result });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   router.get("/store", async (req, res, next) => {
     try {

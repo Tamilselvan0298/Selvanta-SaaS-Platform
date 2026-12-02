@@ -4,3 +4,4 @@ export * from "./catalog.js";
 export * from "./media.js";
 export * from "./order.js";
 export * from "./store.js";
+export * from "./subscription.js";
