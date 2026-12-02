@@ -52,6 +52,11 @@ describe.skipIf(!hasTestDatabase)(
     });
 
     beforeEach(async () => {
+      await db.checkoutIdempotencyKey.deleteMany();
+      await db.$transaction([
+        db.inventoryReservation.deleteMany(),
+        db.inventory.updateMany({ data: { reserved: 0 } }),
+      ]);
       await db.paymentWebhook.deleteMany();
       await db.payment.deleteMany();
       await db.paymentAccount.deleteMany();
@@ -74,6 +79,11 @@ describe.skipIf(!hasTestDatabase)(
     });
 
     afterAll(async () => {
+      await db.checkoutIdempotencyKey.deleteMany();
+      await db.$transaction([
+        db.inventoryReservation.deleteMany(),
+        db.inventory.updateMany({ data: { reserved: 0 } }),
+      ]);
       await db.paymentWebhook.deleteMany();
       await db.payment.deleteMany();
       await db.paymentAccount.deleteMany();
@@ -191,6 +201,7 @@ describe.skipIf(!hasTestDatabase)(
       const checkoutRes = await request(app)
         .post("/api/v1/storefront/checkout")
         .set("x-forwarded-host", "coimbatore-textiles.localhost")
+        .set("Idempotency-Key", "sf-orders-cod-key-0001")
         .send({
           cartId,
           customerName: "Arun Kumar",
@@ -227,7 +238,7 @@ describe.skipIf(!hasTestDatabase)(
       const packedRes = await request(app)
         .patch(`/api/v1/stores/${storeAId}/orders/${orderId}/status`)
         .set("Authorization", "Bearer token-sf-owner-a")
-        .send({ status: "PACKED" });
+        .send({ status: "PACKED", expectedStatus: "CONFIRMED" });
       expect(packedRes.status).toBe(200);
       expect(packedRes.body.data.status).toBe("PACKED");
 

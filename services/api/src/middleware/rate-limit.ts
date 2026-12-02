@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { logger } from "../config/logger.js";
 
 export interface RateLimitDecision {
   count: number;
@@ -6,11 +7,13 @@ export interface RateLimitDecision {
 }
 
 /**
- * Pluggable async store interface so the API can swap in a distributed Redis / Memorystore
- * backend for multi-instance Cloud Run production deployments without changing route code.
+ * Pluggable async store interface so the API uses Redis / Google Cloud Memorystore in
+ * multi-instance Cloud Run production deployments without changing route code.
  */
 export interface RateLimitStore {
   increment(key: string, windowMs: number): Promise<RateLimitDecision> | RateLimitDecision;
+  healthCheck?(): Promise<boolean>;
+  close?(): Promise<void>;
 }
 
 export interface RateLimitOptions {
@@ -18,16 +21,16 @@ export interface RateLimitOptions {
   maxRequests: number;
   keyPrefix?: string;
   store?: RateLimitStore;
+  /**
+   * When true (required in production), returns 503 RATE_LIMIT_BACKEND_UNAVAILABLE if the
+   * distributed rate-limit backend is unreachable instead of silently bypassing protection.
+   */
+  failClosed?: boolean;
 }
 
 /**
- * Bounded in-memory rate-limit store for local development and single-instance testing ONLY.
- *
- * IMPORTANT PRODUCTION NOTE:
- * This in-memory store is NOT production distributed rate limiting. Across multiple Cloud Run
- * instances, each container holds separate memory buckets. Production multi-instance Cloud Run
- * deployments MUST inject a shared Redis / Cloud Memorystore RateLimitStore implementation
- * and/or enforce edge rate limiting via Google Cloud Armor.
+ * Bounded in-memory rate-limit store for local development and testing ONLY.
+ * Production Cloud Run MUST use RedisRateLimitStore backed by Cloud Memorystore.
  */
 export class InMemoryRateLimitStore implements RateLimitStore {
   private readonly buckets = new Map<string, RateLimitDecision>();
@@ -60,6 +63,10 @@ export class InMemoryRateLimitStore implements RateLimitStore {
     return existing;
   }
 
+  public async healthCheck(): Promise<boolean> {
+    return true;
+  }
+
   private evictExpired(now: number): void {
     for (const [k, v] of this.buckets.entries()) {
       if (v.resetAt <= now) {
@@ -71,8 +78,8 @@ export class InMemoryRateLimitStore implements RateLimitStore {
 
 /**
  * Resolves the client IP strictly from Express's `req.ip`, which respects the configured
- * `trust proxy` hop count (`TRUST_PROXY_HOPS`, default 0). Never manually parses raw
- * `X-Forwarded-For` headers so forged proxy headers cannot spoof or bypass rate limits.
+ * `trust proxy` hop count (`TRUST_PROXY_HOPS`, default 0 locally, 1 on Cloud Run).
+ * Never manually parses raw `X-Forwarded-For` headers so forged proxy headers cannot spoof IPs.
  */
 export function resolveRateLimitClientIp(req: Request): string {
   return req.ip ?? req.socket.remoteAddress ?? "unknown";
@@ -81,6 +88,7 @@ export function resolveRateLimitClientIp(req: Request): string {
 export function createRateLimiter(options: RateLimitOptions): RequestHandler {
   const store = options.store ?? new InMemoryRateLimitStore();
   const prefix = options.keyPrefix ? `${options.keyPrefix}:` : "";
+  const failClosed = options.failClosed ?? false;
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -103,6 +111,20 @@ export function createRateLimiter(options: RateLimitOptions): RequestHandler {
 
       next();
     } catch (error) {
+      if (failClosed) {
+        logger.error(
+          { keyPrefix: options.keyPrefix ?? "default", err: error },
+          "Distributed rate-limit backend unavailable; failing closed with 503",
+        );
+        res.status(503).json({
+          success: false,
+          error: {
+            code: "RATE_LIMIT_BACKEND_UNAVAILABLE",
+            message: "Service temporarily unavailable. Please retry shortly.",
+          },
+        });
+        return;
+      }
       next(error);
     }
   };

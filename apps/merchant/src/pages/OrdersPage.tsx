@@ -32,11 +32,26 @@ export function OrdersPage() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: async ({ orderId, status }: { orderId: string; status: OrderStatus }) => {
+    mutationFn: async ({
+      orderId,
+      status,
+      expectedStatus,
+    }: {
+      orderId: string;
+      status: OrderStatus;
+      expectedStatus: OrderStatus;
+    }) => {
       if (!activeStore) throw new Error("No active store selected.");
-      return (await merchantApiClient.updateOrderStatus(activeStore.id, orderId, status)).data;
+      return (
+        await merchantApiClient.updateOrderStatus(activeStore.id, orderId, status, expectedStatus)
+      ).data;
     },
     onSuccess: async () => {
+      if (activeStore) {
+        await queryClient.invalidateQueries({ queryKey: ["merchant", "orders", activeStore.id] });
+      }
+    },
+    onError: async () => {
       if (activeStore) {
         await queryClient.invalidateQueries({ queryKey: ["merchant", "orders", activeStore.id] });
       }
@@ -77,6 +92,17 @@ export function OrdersPage() {
           PostgreSQL.
         </p>
       </div>
+
+      {statusMutation.isError && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
+        >
+          {statusMutation.error instanceof Error
+            ? statusMutation.error.message
+            : "Order status could not be updated because it changed concurrently. Orders have been refreshed."}
+        </div>
+      )}
 
       {orders.length === 0 ? (
         <div className="rounded-2xl border border-violet-500/20 bg-[#150933]/80 p-8 text-center text-sm text-slate-400">
@@ -131,10 +157,14 @@ export function OrdersPage() {
                         statusMutation.mutate({
                           orderId: order.id,
                           status: event.target.value as OrderStatus,
+                          expectedStatus: order.status,
                         })
                       }
                       className="rounded-xl border border-violet-500/30 bg-[#0b051d] px-3 py-1.5 text-xs font-medium text-white focus:border-violet-400 focus:outline-none"
                     >
+                      {!ORDER_STATUS_OPTIONS.includes(order.status) && (
+                        <option value={order.status}>{order.status}</option>
+                      )}
                       {ORDER_STATUS_OPTIONS.map((status) => (
                         <option key={status} value={status}>
                           {status}

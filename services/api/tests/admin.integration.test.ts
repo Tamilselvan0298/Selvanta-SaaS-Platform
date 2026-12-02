@@ -54,6 +54,11 @@ async function cleanTestDatabase(db: PrismaClient): Promise<void> {
   // TRUNCATE resets the append-only audit table strictly in selvanta_test between test runs
   // without weakening the row-level BEFORE UPDATE OR DELETE immutability trigger.
   await db.$executeRawUnsafe(`TRUNCATE TABLE "admin_audit_logs"`);
+  await db.checkoutIdempotencyKey.deleteMany();
+  await db.$transaction([
+    db.inventoryReservation.deleteMany(),
+    db.inventory.updateMany({ data: { reserved: 0 } }),
+  ]);
   await db.subscriptionCheckout.deleteMany();
   await db.subscription.deleteMany();
   await db.paymentWebhook.deleteMany();
@@ -326,6 +331,7 @@ describe.skipIf(!hasTestDatabase)(
       const codRes = await request(app)
         .post("/api/v1/storefront/checkout")
         .set("x-forwarded-host", "salem-weaves.localhost")
+        .set("Idempotency-Key", "admin-test-cod-key-0001")
         .send({
           cartId: cartRes.body.data.id,
           customerName: "Priya",
@@ -421,7 +427,7 @@ describe.skipIf(!hasTestDatabase)(
           await request(app)
             .patch(`/api/v1/stores/${storeId}/orders/${orderId}/status`)
             .set("Authorization", "Bearer token-regular-merchant")
-            .send({ status: "PACKED" })
+            .send({ status: "PACKED", expectedStatus: "CONFIRMED" })
         ).status,
       ).toBe(403);
       expect(

@@ -102,6 +102,11 @@ describe.skipIf(!hasTestDatabase)(
 
     beforeEach(async () => {
       sentEmails = [];
+      await db.checkoutIdempotencyKey.deleteMany();
+      await db.$transaction([
+        db.inventoryReservation.deleteMany(),
+        db.inventory.updateMany({ data: { reserved: 0 } }),
+      ]);
       await db.subscriptionCheckout.deleteMany();
       await db.subscription.deleteMany();
       await db.paymentWebhook.deleteMany();
@@ -126,6 +131,11 @@ describe.skipIf(!hasTestDatabase)(
     });
 
     afterAll(async () => {
+      await db.checkoutIdempotencyKey.deleteMany();
+      await db.$transaction([
+        db.inventoryReservation.deleteMany(),
+        db.inventory.updateMany({ data: { reserved: 0 } }),
+      ]);
       await db.subscriptionCheckout.deleteMany();
       await db.subscription.deleteMany();
       await db.paymentWebhook.deleteMany();
@@ -225,6 +235,7 @@ describe.skipIf(!hasTestDatabase)(
       const codRes = await request(app)
         .post("/api/v1/storefront/checkout")
         .set("x-forwarded-host", "kanchi-silks-studio.localhost")
+        .set("Idempotency-Key", "email-test-cod-key-0001")
         .send({
           cartId: cart1.body.data.id,
           customerName: "Divya Raj",
@@ -256,6 +267,7 @@ describe.skipIf(!hasTestDatabase)(
       const onlineInit = await request(app)
         .post("/api/v1/storefront/checkout")
         .set("x-forwarded-host", "kanchi-silks-studio.localhost")
+        .set("Idempotency-Key", "email-test-online-key-0001")
         .send({
           cartId: cart2.body.data.id,
           customerName: "Karthik Nair",

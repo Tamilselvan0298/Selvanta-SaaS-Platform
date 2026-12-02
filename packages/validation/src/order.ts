@@ -60,7 +60,22 @@ export const verifyRazorpayPaymentSchema = z.object({
 
 export const updateOrderStatusSchema = z.object({
   status: orderStatusSchema,
+  expectedStatus: orderStatusSchema,
   note: z.string().trim().max(500).optional(),
+});
+
+export const initiatePaymentRefundSchema = z.object({
+  amountPaise: z
+    .union([
+      z
+        .string()
+        .trim()
+        .regex(/^[1-9]\d*$/, "Refund amount must be a positive integer paise string."),
+      z.number().int().positive("Refund amount must be a positive integer in paise."),
+    ])
+    .transform((v) => String(v))
+    .optional(),
+  reason: z.string().trim().min(3).max(500).optional(),
 });
 
 export type AddCartItemInput = z.infer<typeof addCartItemSchema>;
@@ -69,3 +84,4 @@ export type CheckoutOrderInput = z.infer<typeof checkoutOrderSchema>;
 export type UpdateStorePaymentMethodsInput = z.infer<typeof updateStorePaymentMethodsSchema>;
 export type VerifyRazorpayPaymentInput = z.infer<typeof verifyRazorpayPaymentSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+export type InitiatePaymentRefundInput = z.infer<typeof initiatePaymentRefundSchema>;

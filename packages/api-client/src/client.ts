@@ -407,14 +407,29 @@ export class SelvantaApiClient {
     );
   }
 
+  /**
+   * Executes storefront checkout with an explicit caller-managed Idempotency-Key.
+   * Callers MUST persist and reuse the exact same key across retries of the same checkout
+   * attempt so network retries reconcile/replay instead of creating duplicate orders.
+   */
   public checkoutStorefrontOrder(
     payload: CheckoutOrderPayload,
+    idempotencyKey: string,
     hostname?: string,
   ): Promise<ApiResponse<CheckoutResult>> {
+    const trimmedKey = idempotencyKey.trim();
+    if (trimmedKey.length < 8) {
+      throw new Error(
+        "checkoutStorefrontOrder requires a caller-supplied idempotencyKey (min 8 chars) reused across retries.",
+      );
+    }
     return this.request<ApiResponse<CheckoutResult>>("/api/v1/storefront/checkout", {
       method: "POST",
       body: JSON.stringify(payload),
-      ...(hostname ? { headers: { "x-forwarded-host": hostname } } : {}),
+      headers: {
+        "Idempotency-Key": trimmedKey,
+        ...(hostname ? { "x-forwarded-host": hostname } : {}),
+      },
     });
   }
 
@@ -455,12 +470,18 @@ export class SelvantaApiClient {
     storeId: string,
     orderId: string,
     status: OrderStatus,
+    expectedStatus: OrderStatus,
+    note?: string,
   ): Promise<ApiResponse<Order>> {
     return this.request<ApiResponse<Order>>(
       `/api/v1/stores/${encodeURIComponent(storeId)}/orders/${encodeURIComponent(orderId)}/status`,
       {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({
+          status,
+          expectedStatus,
+          ...(note ? { note } : {}),
+        }),
       },
     );
   }

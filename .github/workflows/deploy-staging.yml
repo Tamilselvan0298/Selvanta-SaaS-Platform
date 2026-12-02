@@ -1,0 +1,68 @@
+name: Deploy Staging (Manual Approval Only)
+
+# Strictly manual dispatch ONLY. Never auto-deploys on push and NEVER touches production.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_deploy:
+        description: 'Type "deploy-staging" to confirm manual staging release'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-staging:
+    name: Build & Deploy Staging (OIDC / Workload Identity Federation)
+    if: ${{ inputs.confirm_staging_deploy == 'deploy-staging' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required WIF configuration variables
+        run: |
+          for var in GCP_WIF_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT GCP_PROJECT_ID GCP_REGION GAR_REPOSITORY; do
+            if [ -z "${!var}" ]; then
+              echo "Missing required GitHub Environment variable: $var"
+              exit 1
+            fi
+          done
+        env:
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GAR_REPOSITORY: ${{ vars.GAR_REPOSITORY }}
+
+      - name: Authenticate to Google Cloud via OIDC (Workload Identity Federation — zero JSON keys)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Setup Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker auth for Artifact Registry
+        run: gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+
+      - name: Build and push staging container images (API, Storefront, Marketing)
+        run: |
+          IMAGE_BASE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY }}"
+          TAG="${GITHUB_SHA::12}"
+          docker build -f services/api/Dockerfile -t "${IMAGE_BASE}/selvanta-api:${TAG}" .
+          docker build -f apps/storefront/Dockerfile -t "${IMAGE_BASE}/selvanta-storefront:${TAG}" .
+          docker build -f apps/marketing/Dockerfile -t "${IMAGE_BASE}/selvanta-marketing:${TAG}" .
+          docker push "${IMAGE_BASE}/selvanta-api:${TAG}"
+          docker push "${IMAGE_BASE}/selvanta-storefront:${TAG}"
+          docker push "${IMAGE_BASE}/selvanta-marketing:${TAG}"
+
+      - name: Reminder — Database migrations are intentionally NOT auto-run
+        run: |
+          echo "Container images pushed for staging release ${GITHUB_SHA::12}."
+          echo "Run pre-migration Cloud SQL backup and Cloud Run migration job manually before shifting traffic."

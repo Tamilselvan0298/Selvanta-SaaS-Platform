@@ -3,6 +3,7 @@ import type { Category, Product, PublicStoreSummary } from "@selvanta/shared-typ
 import { env } from "../../config/env.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { serializeCategory } from "../categories/categories.service.js";
+import { getExpiredActiveReservedMap } from "../inventory/reservations.service.js";
 import { serializeProduct } from "../products/products.service.js";
 import { serializeStoreSettings } from "../stores/stores.service.js";
 import { serializeStoreTheme } from "../themes/themes.service.js";
@@ -178,7 +179,12 @@ export async function listPublicProducts(
     orderBy,
   });
 
-  return products.map(serializeProduct);
+  const inventoryIds = products.flatMap((p) =>
+    p.variants.map((v) => v.inventory?.id).filter((id): id is string => Boolean(id)),
+  );
+  const expiredReservedMap = await getExpiredActiveReservedMap(db, inventoryIds);
+
+  return products.map((product) => serializeProduct(product, expiredReservedMap));
 }
 
 export async function getPublicProductBySlug(
@@ -206,7 +212,12 @@ export async function getPublicProductBySlug(
     throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found.");
   }
 
-  return serializeProduct(product);
+  const inventoryIds = product.variants
+    .map((v) => v.inventory?.id)
+    .filter((id): id is string => Boolean(id));
+  const expiredReservedMap = await getExpiredActiveReservedMap(db, inventoryIds);
+
+  return serializeProduct(product, expiredReservedMap);
 }
 
 export async function listDevPublishedStores(

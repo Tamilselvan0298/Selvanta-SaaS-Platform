@@ -59,6 +59,65 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum ProviderOrderState {
+  NOT_STARTED
+  REQUESTED_UNKNOWN
+  CREATED
+  FAILED
+  RECONCILIATION_REQUIRED
+}
+
+enum InventoryReservationStatus {
+  ACTIVE
+  CONSUMED
+  RELEASED
+  EXPIRED
+}
+
+enum CheckoutIdempotencyStatus {
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum ReconciliationResolutionOutcome {
+  CAPTURED_AND_REFUND_CONFIRMED
+  DUPLICATE_ORDERS_ALL_RESOLVED
+}
+
+enum ReconciliationEvidenceSource {
+  RAZORPAY_DASHBOARD_EXPORT
+  RAZORPAY_SUPPORT_CONFIRMATION
+}
+
+enum ReconciliationAttestationStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum ReconciliationLogEventType {
+  ATTESTATION_SUBMITTED
+  EVIDENCE_INSPECTED
+  VERIFICATION_FAILED
+  ATTESTATION_REJECTED
+  ATTESTATION_APPROVED
+  LATE_CAPTURE_DETECTED
+}
+
+enum PaymentRefundStatus {
+  INITIATED
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum PaymentWebhookStatus {
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
 enum BillingCycle {
   MONTHLY
   YEARLY
@@ -80,6 +139,13 @@ enum SubscriptionCheckoutStatus {
   FAILED
 }
 
+enum OutboxEventStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  DEAD_LETTER
+}
+
 model User {
   id          String        @id @default(uuid()) @db.Uuid
   firebaseUid String        @unique @map("firebase_uid")
@@ -89,9 +155,11 @@ model User {
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @updatedAt @map("updated_at")
 
-  memberships           StoreMember[]
-  ownedStores           Store[]                @relation("StoreOwner")
-  subscriptionCheckouts SubscriptionCheckout[]
+  memberships                    StoreMember[]
+  ownedStores                    Store[]                @relation("StoreOwner")
+  subscriptionCheckouts          SubscriptionCheckout[]
+  resolvedPaymentReconciliations Payment[]              @relation("PaymentReconciliationResolver")
+  initiatedPaymentRefunds        PaymentRefund[]        @relation("PaymentRefundInitiator")
 
   @@map("users")
 }
@@ -126,7 +194,14 @@ model Store {
   payments              Payment[]
   subscription          Subscription?
   subscriptionCheckouts SubscriptionCheckout[]
-  adminAuditLogs        AdminAuditLog[]
+  adminAuditLogs                     AdminAuditLog[]
+  inventoryReservations              InventoryReservation[]
+  checkoutIdempotencyKeys            CheckoutIdempotencyKey[]
+  paymentReconciliationEvidenceFiles PaymentReconciliationEvidenceFile[]
+  paymentReconciliationAttestations  PaymentReconciliationAttestation[]
+  paymentReconciliationLogs          PaymentReconciliationLog[]
+  paymentRefunds                     PaymentRefund[]
+  outboxEvents                       OutboxEvent[]
 
   @@index([ownerId])
   @@index([status])
@@ -278,9 +353,10 @@ model ProductVariant {
   price      BigInt
   createdAt  DateTime   @default(now()) @map("created_at")
 
-  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
-  inventory Inventory?
-  cartItems CartItem[]
+  product               Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory             Inventory?
+  cartItems             CartItem[]
+  inventoryReservations InventoryReservation[]
 
   @@index([productId])
   @@map("product_variants")
@@ -293,9 +369,37 @@ model Inventory {
   reserved  Int            @default(0)
   updatedAt DateTime       @updatedAt @map("updated_at")
 
-  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  variant      ProductVariant         @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  reservations InventoryReservation[]
 
+  @@unique([id, variantId])
   @@map("inventories")
+}
+
+model InventoryReservation {
+  id          String                     @id @default(uuid()) @db.Uuid
+  storeId     String                     @map("store_id") @db.Uuid
+  orderId     String                     @map("order_id") @db.Uuid
+  variantId   String                     @map("variant_id") @db.Uuid
+  inventoryId String                     @map("inventory_id") @db.Uuid
+  quantity    Int
+  status      InventoryReservationStatus @default(ACTIVE)
+  expiresAt   DateTime                   @map("expires_at")
+  consumedAt  DateTime?                  @map("consumed_at")
+  releasedAt  DateTime?                  @map("released_at")
+  createdAt   DateTime                   @default(now()) @map("created_at")
+  updatedAt   DateTime                   @updatedAt @map("updated_at")
+
+  store     Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order     Order          @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  inventory Inventory      @relation(fields: [inventoryId, variantId], references: [id, variantId], onDelete: Restrict)
+
+  @@unique([orderId, variantId])
+  @@index([inventoryId, status, expiresAt])
+  @@index([status, expiresAt])
+  @@index([storeId, status])
+  @@map("inventory_reservations")
 }
 
 model Customer {
@@ -362,17 +466,55 @@ model Order {
   discount             BigInt        @default(0)
   total                BigInt
   currency             String        @default("INR")
+  cartId               String?       @map("cart_id") @db.Uuid
+  idempotencyKey       String?       @map("idempotency_key")
+  cancelledAt          DateTime?     @map("cancelled_at")
+  cancellationReason   String?       @map("cancellation_reason")
+  stockRestoredAt      DateTime?     @map("stock_restored_at")
   createdAt            DateTime      @default(now()) @map("created_at")
   updatedAt            DateTime      @updatedAt @map("updated_at")
 
-  store    Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  items    OrderItem[]
-  payments Payment[]
+  store                             Store                              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer                          Customer?                          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items                             OrderItem[]
+  payments                          Payment[]
+  paymentRefunds                    PaymentRefund[]
+  inventoryReservations             InventoryReservation[]
+  checkoutIdempotencyKeys           CheckoutIdempotencyKey[]
+  paymentReconciliationAttestations PaymentReconciliationAttestation[]
+  paymentReconciliationLogs         PaymentReconciliationLog[]
 
+  @@unique([id, storeId])
   @@unique([storeId, orderNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([storeId, createdAt])
+  @@index([storeId, cartId])
   @@map("orders")
+}
+
+model CheckoutIdempotencyKey {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  storeId            String                    @map("store_id") @db.Uuid
+  idempotencyKey     String                    @map("idempotency_key")
+  requestFingerprint String                    @map("request_fingerprint")
+  status             CheckoutIdempotencyStatus @default(IN_PROGRESS)
+  claimToken         String?                   @map("claim_token") @db.Uuid
+  claimVersion       BigInt                    @default(1) @map("claim_version")
+  claimedAt          DateTime                  @default(now()) @map("claimed_at")
+  leaseExpiresAt     DateTime?                 @map("lease_expires_at")
+  orderId            String?                   @map("order_id") @db.Uuid
+  responsePayload    Json?                     @map("response_payload")
+  lastError          String?                   @map("last_error")
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+
+  store Store  @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order Order? @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@unique([storeId, idempotencyKey])
+  @@index([status, leaseExpiresAt])
+  @@index([orderId])
+  @@map("checkout_idempotency_keys")
 }
 
 model OrderItem {
@@ -411,36 +553,176 @@ model PaymentAccount {
 }
 
 model Payment {
-  id                String          @id @default(uuid()) @db.Uuid
-  storeId           String          @map("store_id") @db.Uuid
-  orderId           String          @map("order_id") @db.Uuid
-  provider          PaymentProvider
-  providerOrderId   String?         @unique @map("provider_order_id")
-  providerPaymentId String?         @unique @map("provider_payment_id")
-  amount            BigInt
-  currency          String          @default("INR")
-  status            PaymentStatus   @default(CREATED)
-  failureReason     String?         @map("failure_reason")
-  verifiedAt        DateTime?       @map("verified_at")
-  createdAt         DateTime        @default(now()) @map("created_at")
-  updatedAt         DateTime        @updatedAt @map("updated_at")
+  id                                  String                           @id @default(uuid()) @db.Uuid
+  storeId                             String                           @map("store_id") @db.Uuid
+  orderId                             String                           @map("order_id") @db.Uuid
+  provider                            PaymentProvider
+  providerOrderId                     String?                          @unique @map("provider_order_id")
+  providerOrderReceipt                String?                          @unique @map("provider_order_receipt")
+  providerOrderState                  ProviderOrderState               @default(NOT_STARTED) @map("provider_order_state")
+  providerPaymentId                   String?                          @unique @map("provider_payment_id")
+  amount                              BigInt
+  currency                            String                           @default("INR")
+  status                              PaymentStatus                    @default(CREATED)
+  failureReason                       String?                          @map("failure_reason")
+  verifiedAt                          DateTime?                        @map("verified_at")
+  reconciliationResolvedAt            DateTime?                        @map("reconciliation_resolved_at")
+  reconciliationOutcome               ReconciliationResolutionOutcome? @map("reconciliation_outcome")
+  reconciliationResolvedByUserId      String?                          @map("reconciliation_resolved_by_user_id") @db.Uuid
+  reconciliationResolvedByFirebaseUid String?                          @map("reconciliation_resolved_by_firebase_uid")
+  reconciliationResolvedByEmail       String?                          @map("reconciliation_resolved_by_email")
+  reconciliationAttestationId         String?                          @unique @map("reconciliation_attestation_id") @db.Uuid
+  lateCaptureDetectedAt               DateTime?                        @map("late_capture_detected_at")
+  createdAt                           DateTime                         @default(now()) @map("created_at")
+  updatedAt                           DateTime                         @updatedAt @map("updated_at")
 
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  store                        Store                             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order                        Order                             @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Cascade)
+  reconciliationResolvedByUser User?                             @relation("PaymentReconciliationResolver", fields: [reconciliationResolvedByUserId], references: [id], onDelete: SetNull)
+  reconciliationAttestation    PaymentReconciliationAttestation? @relation("ApprovedPaymentAttestation", fields: [reconciliationAttestationId, storeId], references: [id, storeId], onDelete: Restrict)
+  reconciliationAttestations   PaymentReconciliationAttestation[] @relation("PaymentAttestations")
+  reconciliationLogs           PaymentReconciliationLog[]
+  refunds                      PaymentRefund[]
 
+  @@unique([id, storeId])
+  @@unique([reconciliationAttestationId, storeId])
   @@index([storeId, orderId])
+  @@index([orderId, storeId])
+  @@index([storeId, providerOrderState, reconciliationResolvedAt])
+  @@index([storeId, lateCaptureDetectedAt])
   @@map("payments")
 }
 
-model PaymentWebhook {
-  id          String          @id @default(uuid()) @db.Uuid
-  provider    PaymentProvider
-  eventId     String          @unique @map("event_id")
-  eventType   String          @map("event_type")
-  payload     Json
-  processedAt DateTime        @default(now()) @map("processed_at")
+model PaymentReconciliationEvidenceFile {
+  id                    String   @id @default(uuid()) @db.Uuid
+  storeId               String   @map("store_id") @db.Uuid
+  originalFilename      String   @map("original_filename")
+  mimeType              String   @map("mime_type")
+  byteSize              Int      @map("byte_size")
+  sha256Hex             String   @map("sha256_hex")
+  contentBytes          Bytes    @map("content_bytes")
+  uploadedByFirebaseUid String   @map("uploaded_by_firebase_uid")
+  uploadedByEmail       String   @map("uploaded_by_email")
+  createdAt             DateTime @default(now()) @map("created_at")
 
+  store       Store                             @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  attestation PaymentReconciliationAttestation?
+
+  @@unique([id, storeId])
+  @@index([storeId, createdAt])
+  @@map("payment_reconciliation_evidence_files")
+}
+
+model PaymentReconciliationAttestation {
+  id                            String                          @id @default(uuid()) @db.Uuid
+  storeId                       String                          @map("store_id") @db.Uuid
+  orderId                       String                          @map("order_id") @db.Uuid
+  paymentId                     String                          @map("payment_id") @db.Uuid
+  evidenceFileId                String                          @unique @map("evidence_file_id") @db.Uuid
+  evidenceSource                ReconciliationEvidenceSource    @map("evidence_source")
+  externalReferenceId           String                          @map("external_reference_id")
+  evidenceSha256                String                          @map("evidence_sha256")
+  evidenceSubmittedMetadata     Json                            @map("evidence_submitted_metadata")
+  proposedOutcome               ReconciliationResolutionOutcome @map("proposed_outcome")
+  attestedProviderOrderIds      Json                            @map("attested_provider_order_ids")
+  attestedNoOtherOrdersExist    Boolean                         @map("attested_no_other_orders_exist")
+  submissionNote                String                          @map("submission_note")
+  submittedByFirebaseUid        String                          @map("submitted_by_firebase_uid")
+  submittedByEmail              String                          @map("submitted_by_email")
+  submittedAt                   DateTime                        @default(now()) @map("submitted_at")
+  status                        ReconciliationAttestationStatus @default(PENDING_REVIEW)
+  reviewedByFirebaseUid         String?                         @map("reviewed_by_firebase_uid")
+  reviewedByEmail               String?                         @map("reviewed_by_email")
+  reviewedAt                    DateTime?                       @map("reviewed_at")
+  reviewerInspectedEvidenceAt   DateTime?                       @map("reviewer_inspected_evidence_at")
+  reviewerConfirmedAuthentic    Boolean?                        @map("reviewer_confirmed_authentic")
+  reviewerConfirmedComplete     Boolean?                        @map("reviewer_confirmed_complete")
+  reviewerVerificationChecklist Json?                           @map("reviewer_verification_checklist")
+  reviewNote                    String?                         @map("review_note")
+  apiVerificationSnapshot       Json?                           @map("api_verification_snapshot")
+
+  store           Store                             @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order           Order                             @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  payment         Payment                           @relation("PaymentAttestations", fields: [paymentId, storeId], references: [id, storeId], onDelete: Restrict)
+  evidenceFile    PaymentReconciliationEvidenceFile @relation(fields: [evidenceFileId, storeId], references: [id, storeId], onDelete: Restrict)
+  approvedPayment Payment?                          @relation("ApprovedPaymentAttestation")
+  logs            PaymentReconciliationLog[]
+
+  @@unique([id, storeId])
+  @@unique([evidenceFileId, storeId])
+  @@index([storeId, paymentId, status])
+  @@map("payment_reconciliation_attestations")
+}
+
+model PaymentReconciliationLog {
+  id               String                           @id @default(uuid()) @db.Uuid
+  storeId          String                           @map("store_id") @db.Uuid
+  orderId          String                           @map("order_id") @db.Uuid
+  paymentId        String                           @map("payment_id") @db.Uuid
+  attestationId    String?                          @map("attestation_id") @db.Uuid
+  eventType        ReconciliationLogEventType       @map("event_type")
+  actorFirebaseUid String                           @map("actor_firebase_uid")
+  actorEmail       String                           @map("actor_email")
+  evidenceSha256   String?                          @map("evidence_sha256")
+  outcome          ReconciliationResolutionOutcome?
+  errorCode        String?                          @map("error_code")
+  details          Json
+  createdAt        DateTime                         @default(now()) @map("created_at")
+
+  store       Store                             @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order       Order                             @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  payment     Payment                           @relation(fields: [paymentId, storeId], references: [id, storeId], onDelete: Restrict)
+  attestation PaymentReconciliationAttestation? @relation(fields: [attestationId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@index([storeId, paymentId, createdAt])
+  @@index([attestationId, eventType, actorFirebaseUid])
+  @@map("payment_reconciliation_logs")
+}
+
+model PaymentWebhook {
+  id           String               @id @default(uuid()) @db.Uuid
+  provider     PaymentProvider
+  eventId      String               @unique @map("event_id")
+  eventType    String               @map("event_type")
+  payload      Json
+  status       PaymentWebhookStatus @default(PROCESSED)
+  attemptCount Int                  @default(1) @map("attempt_count")
+  lastError    String?              @map("last_error")
+  processedAt  DateTime             @default(now()) @map("processed_at")
+  completedAt  DateTime?            @map("completed_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+
+  @@index([status, updatedAt])
   @@map("payment_webhooks")
+}
+
+model PaymentRefund {
+  id                String              @id @default(uuid()) @db.Uuid
+  storeId           String              @map("store_id") @db.Uuid
+  orderId           String              @map("order_id") @db.Uuid
+  paymentId         String              @map("payment_id") @db.Uuid
+  idempotencyKey    String              @map("idempotency_key")
+  provider          PaymentProvider     @default(RAZORPAY)
+  providerRefundId  String?             @unique @map("provider_refund_id")
+  amount            BigInt
+  currency          String              @default("INR")
+  status            PaymentRefundStatus @default(INITIATED)
+  reason            String?
+  failureReason     String?             @map("failure_reason")
+  initiatedByUserId String?             @map("initiated_by_user_id") @db.Uuid
+  processedAt       DateTime?           @map("processed_at")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  store           Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order           Order   @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  payment         Payment @relation(fields: [paymentId, storeId], references: [id, storeId], onDelete: Restrict)
+  initiatedByUser User?   @relation("PaymentRefundInitiator", fields: [initiatedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([storeId, idempotencyKey])
+  @@index([storeId, orderId, createdAt])
+  @@index([paymentId, status])
+  @@map("payment_refunds")
 }
 
 model StoreMember {
@@ -505,24 +787,29 @@ model Subscription {
 }
 
 model SubscriptionCheckout {
-  id                 String                     @id @default(uuid()) @db.Uuid
-  planId             String                     @map("plan_id") @db.Uuid
-  billingCycle       BillingCycle               @default(MONTHLY) @map("billing_cycle")
-  amountPaise        BigInt                     @map("amount_paise")
-  currency           String                     @default("INR")
-  status             SubscriptionCheckoutStatus @default(PENDING_PAYMENT)
-  ownerName          String                     @map("owner_name")
-  ownerEmail         String                     @map("owner_email")
-  ownerPhone         String                     @map("owner_phone")
-  storeName          String                     @map("store_name")
-  storeSlug          String                     @map("store_slug")
-  provider           String                     @default("RAZORPAY")
-  providerOrderId    String?                    @unique @map("provider_order_id")
-  providerPaymentId  String?                    @unique @map("provider_payment_id")
-  provisionedStoreId String?                    @map("provisioned_store_id") @db.Uuid
-  provisionedUserId  String?                    @map("provisioned_user_id") @db.Uuid
-  createdAt          DateTime                   @default(now()) @map("created_at")
-  updatedAt          DateTime                   @updatedAt @map("updated_at")
+  id                    String                     @id @default(uuid()) @db.Uuid
+  planId                String                     @map("plan_id") @db.Uuid
+  billingCycle          BillingCycle               @default(MONTHLY) @map("billing_cycle")
+  amountPaise           BigInt                     @map("amount_paise")
+  currency              String                     @default("INR")
+  status                SubscriptionCheckoutStatus @default(PENDING_PAYMENT)
+  ownerName             String                     @map("owner_name")
+  ownerEmail            String                     @map("owner_email")
+  ownerPhone            String                     @map("owner_phone")
+  storeName             String                     @map("store_name")
+  storeSlug             String                     @map("store_slug")
+  provider              String                     @default("RAZORPAY")
+  providerOrderId       String?                    @unique @map("provider_order_id")
+  providerPaymentId     String?                    @unique @map("provider_payment_id")
+  provisionedStoreId    String?                    @map("provisioned_store_id") @db.Uuid
+  provisionedUserId     String?                    @map("provisioned_user_id") @db.Uuid
+  requiresWelcomeEmail  Boolean                    @default(false) @map("requires_welcome_email")
+  welcomeEmailSentAt    DateTime?                  @map("welcome_email_sent_at")
+  adminAlertSentAt      DateTime?                  @map("admin_alert_sent_at")
+  welcomeEmailAttempts  Int                        @default(0) @map("welcome_email_attempts")
+  welcomeEmailLastError String?                    @map("welcome_email_last_error")
+  createdAt             DateTime                   @default(now()) @map("created_at")
+  updatedAt             DateTime                   @updatedAt @map("updated_at")
 
   plan             Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
   provisionedStore Store? @relation(fields: [provisionedStoreId], references: [id], onDelete: SetNull)
@@ -531,6 +818,7 @@ model SubscriptionCheckout {
   @@index([ownerEmail])
   @@index([storeSlug])
   @@index([status])
+  @@index([status, requiresWelcomeEmail, welcomeEmailSentAt], map: "subscription_checkouts_email_recovery_idx")
   @@map("subscription_checkouts")
 }
 
@@ -551,4 +839,30 @@ model AdminAuditLog {
   @@index([actorFirebaseUid, createdAt])
   @@index([createdAt])
   @@map("admin_audit_logs")
+}
+
+model OutboxEvent {
+  id             String            @id @default(uuid()) @db.Uuid
+  storeId        String?           @map("store_id") @db.Uuid
+  eventType      String            @map("event_type")
+  dedupeKey      String            @unique @map("dedupe_key")
+  payload        Json
+  status         OutboxEventStatus @default(PENDING)
+  attempts       Int               @default(0)
+  maxAttempts    Int               @default(5) @map("max_attempts")
+  claimToken     String?           @map("claim_token") @db.Uuid
+  lockedUntil    DateTime?         @map("locked_until")
+  nextAttemptAt  DateTime          @default(now()) @map("next_attempt_at")
+  processedAt    DateTime?         @map("processed_at")
+  deadLetteredAt DateTime?         @map("dead_lettered_at")
+  lastError      String?           @map("last_error")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  store Store? @relation(fields: [storeId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([status, lockedUntil])
+  @@index([storeId, createdAt])
+  @@map("outbox_events")
 }

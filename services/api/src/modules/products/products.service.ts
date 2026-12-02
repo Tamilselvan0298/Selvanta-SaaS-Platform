@@ -11,6 +11,7 @@ import type { Product } from "@selvanta/shared-types";
 import type { CreateProductInput, UpdateProductInput } from "@selvanta/validation";
 import { AppError } from "../../middleware/error-handler.js";
 import { jsonToPaise, paiseToJson } from "../../utils/money.js";
+import { getExpiredActiveReservedMap } from "../inventory/reservations.service.js";
 
 type ProductWithRelations = PrismaProduct & {
   category: Category | null;
@@ -27,10 +28,17 @@ const PRODUCT_INCLUDE = {
   },
 };
 
-export function serializeProduct(product: ProductWithRelations): Product {
+export function serializeProduct(
+  product: ProductWithRelations,
+  expiredReservedByInventory?: Map<string, number>,
+): Product {
   const variants = product.variants.map((variant) => {
     const quantity = variant.inventory?.quantity ?? 0;
-    const reserved = variant.inventory?.reserved ?? 0;
+    const rawReserved = variant.inventory?.reserved ?? 0;
+    const expiredQty = variant.inventory
+      ? (expiredReservedByInventory?.get(variant.inventory.id) ?? 0)
+      : 0;
+    const reserved = Math.max(0, rawReserved - expiredQty);
     const available = Math.max(0, quantity - reserved);
     const attrs =
       variant.attributes && typeof variant.attributes === "object"
@@ -88,7 +96,11 @@ export async function listStoreProducts(
     include: PRODUCT_INCLUDE,
     orderBy: { createdAt: "desc" },
   });
-  return products.map(serializeProduct);
+  const inventoryIds = products.flatMap((p) =>
+    p.variants.map((v) => v.inventory?.id).filter((id): id is string => Boolean(id)),
+  );
+  const expiredMap = await getExpiredActiveReservedMap(db, inventoryIds);
+  return products.map((product) => serializeProduct(product, expiredMap));
 }
 
 export async function getStoreProduct(
@@ -103,7 +115,11 @@ export async function getStoreProduct(
   if (!product) {
     throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found.");
   }
-  return serializeProduct(product);
+  const inventoryIds = product.variants
+    .map((v) => v.inventory?.id)
+    .filter((id): id is string => Boolean(id));
+  const expiredMap = await getExpiredActiveReservedMap(db, inventoryIds);
+  return serializeProduct(product, expiredMap);
 }
 
 export async function createStoreProduct(
@@ -276,11 +292,32 @@ export async function updateStoreProduct(
           });
         }
         if (input.stockQuantity !== undefined) {
-          await tx.inventory.upsert({
-            where: { variantId: defaultVariant.id },
-            update: { quantity: input.stockQuantity },
-            create: { variantId: defaultVariant.id, quantity: input.stockQuantity, reserved: 0 },
-          });
+          const lockedInv = await tx.$queryRaw<
+            Array<{ id: string; quantity: number; reserved: number }>
+          >`
+            SELECT "id", "quantity", "reserved"
+            FROM "inventories"
+            WHERE "variant_id" = ${defaultVariant.id}::uuid
+            FOR UPDATE
+          `;
+
+          if (lockedInv[0]) {
+            if (input.stockQuantity < lockedInv[0].reserved) {
+              throw new AppError(
+                409,
+                "STOCK_BELOW_RESERVED",
+                `Cannot set stock quantity (${input.stockQuantity}) below active reserved units (${lockedInv[0].reserved}).`,
+              );
+            }
+            await tx.inventory.update({
+              where: { id: lockedInv[0].id },
+              data: { quantity: input.stockQuantity },
+            });
+          } else {
+            await tx.inventory.create({
+              data: { variantId: defaultVariant.id, quantity: input.stockQuantity, reserved: 0 },
+            });
+          }
         }
       }
 

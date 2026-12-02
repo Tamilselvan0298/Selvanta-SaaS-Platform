@@ -9,9 +9,21 @@ import type {
   PublicPaymentMethodsConfig,
 } from "@selvanta/shared-types";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getCartStorageKey, notifyCartUpdated } from "@/components/CartBadgeLink";
 import { formatPaiseInr } from "@/lib/money";
+import {
+  clearCheckoutIdempotencyKey,
+  clearCheckoutReconciliationHoldOnBackendResolution,
+  DEFAULT_RECONCILIATION_HOLD_MESSAGE,
+  getSafeSessionStorage,
+  isReconciliationHoldError,
+  markCheckoutReconciliationHold,
+  readCheckoutIdempotencyState,
+  resolveCheckoutIdempotencyKey,
+  shouldRotateIdempotencyKeyOnError,
+  type StoredCheckoutIdempotency,
+} from "./checkout-idempotency";
 
 interface RazorpayCheckoutResponse {
   razorpay_order_id: string;
@@ -69,6 +81,7 @@ export function CheckoutClient({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reconciliationHoldMessage, setReconciliationHoldMessage] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
 
   const [selectedMethod, setSelectedMethod] = useState<"COD" | "ONLINE">(
@@ -82,6 +95,8 @@ export function CheckoutClient({
   const [city, setCity] = useState("");
   const [stateName, setStateName] = useState("Tamil Nadu");
   const [postalCode, setPostalCode] = useState("");
+  const idempotencyRef = useRef<StoredCheckoutIdempotency | null>(null);
+  const submitLockRef = useRef(false);
 
   useEffect(() => {
     const cartId = window.sessionStorage.getItem(getCartStorageKey(storeSlug));
@@ -95,46 +110,122 @@ export function CheckoutClient({
         const json = (await res.json()) as ApiResponse<CartView>;
         return json.data;
       })
-      .then((data) => setCart(data))
+      .then((data) => {
+        setCart(data);
+        if (data) {
+          const storage = getSafeSessionStorage();
+          const existing = readCheckoutIdempotencyState(storage, data.id, idempotencyRef);
+          if (data.hasUnresolvedReconciliation === true) {
+            const backendMsg =
+              data.reconciliationBlockMessage ?? DEFAULT_RECONCILIATION_HOLD_MESSAGE;
+            if (existing) {
+              markCheckoutReconciliationHold({
+                storage,
+                cartId: data.id,
+                inMemoryRef: idempotencyRef,
+                message: backendMsg,
+              });
+            }
+            setReconciliationHoldMessage(backendMsg);
+          } else if (data.hasUnresolvedReconciliation === false) {
+            if (existing?.reconciliationBlocked) {
+              clearCheckoutReconciliationHoldOnBackendResolution({
+                storage,
+                cartId: data.id,
+                inMemoryRef: idempotencyRef,
+                backendConfirmedResolved: true,
+              });
+            }
+            setReconciliationHoldMessage(null);
+          } else if (existing?.reconciliationBlocked) {
+            setReconciliationHoldMessage(
+              existing.reconciliationMessage ?? DEFAULT_RECONCILIATION_HOLD_MESSAGE,
+            );
+          }
+        }
+      })
       .finally(() => setLoading(false));
   }, [storeSlug]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!cart) return;
+    if (!cart || submitLockRef.current || reconciliationHoldMessage) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setError(null);
 
+    const storage = getSafeSessionStorage();
+    let keepLockForRazorpayModal = false;
+
     try {
+      const requestPayload = {
+        cartId: cart.id,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        customerEmail: customerEmail.trim() || null,
+        shippingAddressLine1: addressLine1.trim(),
+        shippingAddressLine2: addressLine2.trim() || null,
+        shippingCity: city.trim(),
+        shippingState: stateName.trim(),
+        shippingPostalCode: postalCode.trim(),
+        paymentMethod: selectedMethod,
+        provider: selectedMethod === "ONLINE" ? "RAZORPAY" : "COD",
+      };
+      const payloadSignature = JSON.stringify(requestPayload);
+      const resolvedKey = resolveCheckoutIdempotencyKey({
+        cartId: cart.id,
+        payloadSignature,
+        storage,
+        inMemoryRef: idempotencyRef,
+      });
+
+      if (resolvedKey.blocked) {
+        setReconciliationHoldMessage(resolvedKey.message);
+        setError(resolvedKey.message);
+        return;
+      }
+
       const res = await fetch("/api/storefront/checkout", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cartId: cart.id,
-          customerName: customerName.trim(),
-          customerPhone: customerPhone.trim(),
-          customerEmail: customerEmail.trim() || null,
-          shippingAddressLine1: addressLine1.trim(),
-          shippingAddressLine2: addressLine2.trim() || null,
-          shippingCity: city.trim(),
-          shippingState: stateName.trim(),
-          shippingPostalCode: postalCode.trim(),
-          paymentMethod: selectedMethod,
-          provider: selectedMethod === "ONLINE" ? "RAZORPAY" : "COD",
-        }),
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": resolvedKey.key,
+        },
+        body: JSON.stringify(requestPayload),
       });
 
       if (!res.ok) {
-        const errBody = (await res.json()) as Partial<ApiErrorResponse>;
+        const errBody = (await res.json().catch(() => ({}))) as Partial<ApiErrorResponse>;
+        const errorCode = errBody.error?.code;
         const detailMsg = errBody.error?.details?.[0]?.message;
-        throw new Error(detailMsg ?? errBody.error?.message ?? "Checkout failed.");
+        const errMessage = detailMsg ?? errBody.error?.message ?? "Checkout failed.";
+
+        if (isReconciliationHoldError(errorCode)) {
+          const held = markCheckoutReconciliationHold({
+            storage,
+            cartId: cart.id,
+            inMemoryRef: idempotencyRef,
+            message: errMessage,
+          });
+          setReconciliationHoldMessage(
+            held?.reconciliationMessage ?? DEFAULT_RECONCILIATION_HOLD_MESSAGE,
+          );
+        } else if (shouldRotateIdempotencyKeyOnError(errorCode)) {
+          clearCheckoutIdempotencyKey(storage, cart.id, idempotencyRef);
+        }
+        throw new Error(errMessage);
       }
 
       const json = (await res.json()) as ApiResponse<CheckoutResult>;
       const checkout = json.data;
 
       if (selectedMethod === "COD" || !checkout.razorpay) {
-        window.sessionStorage.removeItem(getCartStorageKey(storeSlug));
+        clearCheckoutIdempotencyKey(storage, cart.id, idempotencyRef);
+        try {
+          window.sessionStorage.removeItem(getCartStorageKey(storeSlug));
+        } catch {
+          // ignore inaccessible storage
+        }
         notifyCartUpdated(0);
         setConfirmedOrder(checkout.order);
         return;
@@ -178,7 +269,12 @@ export function CheckoutClient({
               throw new Error(verifyErr.error?.message ?? "Payment signature verification failed.");
             }
             const verifiedJson = (await verifyRes.json()) as ApiResponse<{ order: Order }>;
-            window.sessionStorage.removeItem(getCartStorageKey(storeSlug));
+            clearCheckoutIdempotencyKey(storage, cart.id, idempotencyRef);
+            try {
+              window.sessionStorage.removeItem(getCartStorageKey(storeSlug));
+            } catch {
+              // ignore inaccessible storage
+            }
             notifyCartUpdated(0);
             setConfirmedOrder(verifiedJson.data.order);
           } catch (verifyError) {
@@ -186,22 +282,29 @@ export function CheckoutClient({
               verifyError instanceof Error ? verifyError.message : "Payment verification failed.",
             );
           } finally {
+            submitLockRef.current = false;
             setSubmitting(false);
           }
         },
         modal: {
           ondismiss: () => {
+            submitLockRef.current = false;
             setSubmitting(false);
             setError("Payment was cancelled. Your order remains pending payment.");
           },
         },
       });
 
+      keepLockForRazorpayModal = true;
       rzp.open();
       return;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to place order.");
-      setSubmitting(false);
+    } finally {
+      if (!keepLockForRazorpayModal) {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
     }
   };
 
@@ -482,17 +585,29 @@ export function CheckoutClient({
             </p>
           )}
 
+          {reconciliationHoldMessage && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-900">
+              <strong>Payment Verification Required:</strong> {reconciliationHoldMessage}
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={submitting || (!paymentMethods.codEnabled && !paymentMethods.razorpayEnabled)}
+            disabled={
+              submitting ||
+              Boolean(reconciliationHoldMessage) ||
+              (!paymentMethods.codEnabled && !paymentMethods.razorpayEnabled)
+            }
             className="w-full rounded-xl px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
             style={{ backgroundColor: primaryColor }}
           >
-            {submitting
-              ? "Processing..."
-              : selectedMethod === "ONLINE"
-                ? `Pay Online · ${formatPaiseInr(cart.subtotalPaise)}`
-                : `Place COD Order · ${formatPaiseInr(cart.subtotalPaise)}`}
+            {reconciliationHoldMessage
+              ? "Checkout Paused Pending Payment Verification"
+              : submitting
+                ? "Processing..."
+                : selectedMethod === "ONLINE"
+                  ? `Pay Online · ${formatPaiseInr(cart.subtotalPaise)}`
+                  : `Place COD Order · ${formatPaiseInr(cart.subtotalPaise)}`}
           </button>
         </div>
       </form>

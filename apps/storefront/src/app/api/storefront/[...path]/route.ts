@@ -13,11 +13,13 @@ async function proxyToApi(request: NextRequest, pathSegments: string[]) {
   const body =
     request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
 
+  const idempotencyKey = request.headers.get("idempotency-key");
   const upstream = await fetch(targetUrl, {
     method: request.method,
     headers: {
       Accept: "application/json",
       ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       "x-forwarded-host": hostname,
     },
     body,
@@ -25,10 +27,12 @@ async function proxyToApi(request: NextRequest, pathSegments: string[]) {
   });
 
   const text = await upstream.text();
+  const replayed = upstream.headers.get("idempotency-replayed");
   return new NextResponse(text, {
     status: upstream.status,
     headers: {
       "Content-Type": upstream.headers.get("content-type") ?? "application/json",
+      ...(replayed ? { "Idempotency-Replayed": replayed } : {}),
     },
   });
 }

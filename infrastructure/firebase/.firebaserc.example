@@ -3,5 +3,21 @@
     "development": "replace-with-selvanta-dev-project-id",
     "staging": "replace-with-selvanta-staging-project-id",
     "production": "replace-with-selvanta-prod-project-id"
+  },
+  "targets": {
+    "replace-with-selvanta-staging-project-id": {
+      "hosting": {
+        "marketing": ["replace-with-staging-marketing-site-id"],
+        "merchant": ["replace-with-staging-merchant-site-id"],
+        "admin": ["replace-with-staging-admin-site-id"]
+      }
+    },
+    "replace-with-selvanta-prod-project-id": {
+      "hosting": {
+        "marketing": ["replace-with-prod-marketing-site-id"],
+        "merchant": ["replace-with-prod-merchant-site-id"],
+        "admin": ["replace-with-prod-admin-site-id"]
+      }
+    }
   }
 }

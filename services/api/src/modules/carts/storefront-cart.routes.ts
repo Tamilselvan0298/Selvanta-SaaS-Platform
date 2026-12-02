@@ -17,7 +17,10 @@ import {
   sendTransactionalEmail,
   type EmailSender,
 } from "../../integrations/email/index.js";
-import type { RazorpayOrderCreator } from "../../integrations/razorpay/index.js";
+import type {
+  RazorpayOrderCreator,
+  RazorpayOrderFetcher,
+} from "../../integrations/razorpay/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
@@ -44,8 +47,14 @@ const contactStoreSchema = z.object({
 
 export interface StorefrontPaymentDeps {
   createRazorpayOrder?: RazorpayOrderCreator;
+  fetchRazorpayOrdersByReceipt?: RazorpayOrderFetcher;
   razorpayKeySecret?: string;
   emailSender?: EmailSender;
+  reservationTtlMs?: number;
+  checkoutLeaseTtlMs?: number;
+  checkoutHeartbeatIntervalMs?: number;
+  serverRazorpayKeyId?: string | null;
+  nodeEnv?: string;
 }
 
 export function createStorefrontRouter(db: PrismaClient, deps: StorefrontPaymentDeps = {}): Router {
@@ -145,14 +154,30 @@ export function createStorefrontRouter(db: PrismaClient, deps: StorefrontPayment
   router.post("/checkout", validateBody(checkoutOrderSchema), async (req, res, next) => {
     try {
       const resolved = await resolvePublishedStoreByHostname(db, getStorefrontHostHeader(req));
-      const checkout = await checkoutStorefrontCart(
+      const idempotencyKey =
+        typeof req.headers["idempotency-key"] === "string"
+          ? req.headers["idempotency-key"]
+          : undefined;
+      const { result, replayed } = await checkoutStorefrontCart(
         db,
         resolved.storeId,
         req.body as CheckoutOrderInput,
-        deps.createRazorpayOrder,
-        deps.emailSender,
+        {
+          idempotencyKey,
+          createRazorpayOrder: deps.createRazorpayOrder,
+          fetchRazorpayOrdersByReceipt: deps.fetchRazorpayOrdersByReceipt,
+          emailSender: deps.emailSender,
+          reservationTtlMs: deps.reservationTtlMs,
+          leaseTtlMs: deps.checkoutLeaseTtlMs,
+          heartbeatIntervalMs: deps.checkoutHeartbeatIntervalMs,
+          serverRazorpayKeyId: deps.serverRazorpayKeyId,
+          nodeEnv: deps.nodeEnv,
+        },
       );
-      res.status(201).json({ success: true, data: checkout });
+      if (replayed) {
+        res.setHeader("Idempotency-Replayed", "true");
+      }
+      res.status(replayed ? 200 : 201).json({ success: true, data: result });
     } catch (error) {
       next(error);
     }

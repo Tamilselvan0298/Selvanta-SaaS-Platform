@@ -78,6 +78,11 @@ describe.skipIf(!hasTestDatabase)(
     });
 
     beforeEach(async () => {
+      await db.checkoutIdempotencyKey.deleteMany();
+      await db.$transaction([
+        db.inventoryReservation.deleteMany(),
+        db.inventory.updateMany({ data: { reserved: 0 } }),
+      ]);
       await db.paymentWebhook.deleteMany();
       await db.payment.deleteMany();
       await db.paymentAccount.deleteMany();
@@ -100,6 +105,11 @@ describe.skipIf(!hasTestDatabase)(
     });
 
     afterAll(async () => {
+      await db.checkoutIdempotencyKey.deleteMany();
+      await db.$transaction([
+        db.inventoryReservation.deleteMany(),
+        db.inventory.updateMany({ data: { reserved: 0 } }),
+      ]);
       await db.paymentWebhook.deleteMany();
       await db.payment.deleteMany();
       await db.paymentAccount.deleteMany();
@@ -219,6 +229,7 @@ describe.skipIf(!hasTestDatabase)(
       const blockedCod = await request(app)
         .post("/api/v1/storefront/checkout")
         .set("x-forwarded-host", "salem-silks.localhost")
+        .set("Idempotency-Key", "pay-test-blocked-cod-0001")
         .send({
           cartId,
           customerName: "Priya",
@@ -232,10 +243,11 @@ describe.skipIf(!hasTestDatabase)(
       expect(blockedCod.status).toBe(400);
       expect(blockedCod.body.error.code).toBe("PAYMENT_METHOD_DISABLED");
 
-      // ONLINE Razorpay checkout creates PENDING_PAYMENT order without decrementing stock yet
+      // ONLINE Razorpay checkout creates PENDING_PAYMENT order reserving stock without decrementing quantity yet
       const onlineRes = await request(app)
         .post("/api/v1/storefront/checkout")
         .set("x-forwarded-host", "salem-silks.localhost")
+        .set("Idempotency-Key", "pay-test-online-key-0001")
         .send({
           cartId,
           customerName: "Priya",

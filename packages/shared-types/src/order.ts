@@ -18,6 +18,31 @@ export type PaymentProvider = "COD" | "RAZORPAY" | "CASHFREE" | "STRIPE";
 
 export type PaymentStatus = "CREATED" | "AUTHORIZED" | "CAPTURED" | "FAILED" | "REFUNDED";
 
+export type PaymentRefundStatus = "INITIATED" | "PENDING" | "PROCESSED" | "FAILED";
+
+export interface PaymentRefundRecord {
+  id: string;
+  storeId: string;
+  orderId: string;
+  paymentId: string;
+  idempotencyKey: string;
+  provider: PaymentProvider;
+  providerRefundId: string | null;
+  amountPaise: PaiseAmount;
+  currency: string;
+  status: PaymentRefundStatus;
+  reason: string | null;
+  failureReason: string | null;
+  processedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InitiatePaymentRefundPayload {
+  amountPaise?: PaiseAmount;
+  reason?: string;
+}
+
 export interface StorePaymentMethodsConfig {
   storeId: string;
   codEnabled: boolean;
@@ -89,6 +114,12 @@ export interface CartItemView {
   availableStock: number;
 }
 
+export type CartReconciliationBlockReason =
+  | "LATE_CAPTURE_DETECTED"
+  | "PROVIDER_STATE_UNKNOWN"
+  | "RECONCILIATION_REQUIRED"
+  | "ACTIVE_CHECKOUT_EXISTS";
+
 export interface CartView {
   id: string;
   storeId: string;
@@ -96,6 +127,10 @@ export interface CartView {
   itemCount: number;
   subtotalPaise: PaiseAmount;
   currency: string;
+  hasUnresolvedReconciliation?: boolean;
+  hasActiveCheckout?: boolean;
+  reconciliationBlockReason?: CartReconciliationBlockReason | null;
+  reconciliationBlockMessage?: string | null;
 }
 
 export interface OrderItemView {

@@ -5,6 +5,7 @@ import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
+import { createTenantAwareCorsOptions, type TenantCorsOptions } from "./config/cors.js";
 import { env, isDatabaseConfigured, isFirebaseAuthConfigured } from "./config/env.js";
 import { logger } from "./config/logger.js";
 import { prisma } from "./config/prisma.js";
@@ -24,8 +25,11 @@ export interface CreateAppOptions {
   db?: PrismaClient;
   verifyIdToken?: TokenVerifier;
   enableRateLimit?: boolean;
+  failClosedRateLimit?: boolean;
   trustProxyHops?: number;
   rateLimitStore?: RateLimitStore;
+  corsOptions?: TenantCorsOptions;
+  isDraining?: () => boolean;
   paymentOptions?: V1RouterOptions;
 }
 
@@ -34,44 +38,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const db = options.db ?? prisma;
   const authenticate = createAuthenticateMiddleware(options.verifyIdToken);
   const shouldRateLimit = options.enableRateLimit ?? env.NODE_ENV !== "test";
+  const failClosedRateLimit = options.failClosedRateLimit ?? env.NODE_ENV === "production";
+  const isDraining = options.isDraining ?? (() => false);
+
   // Safe trust proxy configuration: defaults to 0 locally so arbitrary X-Forwarded-For headers
-  // are never trusted. Never use `trust proxy = true`. Set TRUST_PROXY_HOPS=1 ONLY after
-  // verifying single-hop Cloud Run ingress in production.
+  // are never trusted. Never use `trust proxy = true`. Set TRUST_PROXY_HOPS=1 for Cloud Run ingress.
   const trustProxyHops = options.trustProxyHops ?? env.TRUST_PROXY_HOPS;
   app.set("trust proxy", trustProxyHops);
 
-  const allowedOrigins = new Set([
-    env.APP_URL,
-    env.MERCHANT_APP_URL,
-    env.ADMIN_APP_URL,
-    env.STOREFRONT_URL,
-  ]);
-
   app.disable("x-powered-by");
   app.use(helmet());
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin) {
-          callback(null, true);
-          return;
-        }
-        if (allowedOrigins.has(origin)) {
-          callback(null, true);
-          return;
-        }
-        if (
-          env.NODE_ENV !== "production" &&
-          /^http:\/\/[a-z0-9-]+\.localhost(?::\d+)?$/.test(origin)
-        ) {
-          callback(null, true);
-          return;
-        }
-        callback(null, false);
-      },
-      credentials: true,
-    }),
-  );
+  app.use(cors(createTenantAwareCorsOptions(db, options.corsOptions)));
   app.use(
     express.json({
       limit: "1mb",
@@ -85,6 +62,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
     app.use(pinoHttp({ logger }));
   }
 
+  const rateLimitStore = shouldRateLimit
+    ? (options.rateLimitStore ?? new InMemoryRateLimitStore())
+    : options.rateLimitStore;
+
+  // Liveness endpoint: fast process-alive probe (zero DB dependency)
   app.get("/health", (_req, res) => {
     const payload: HealthCheckResponse = {
       status: "ok",
@@ -98,10 +80,49 @@ export function createApp(options: CreateAppOptions = {}): Express {
     res.status(200).json(payload);
   });
 
-  if (shouldRateLimit) {
-    const rateLimitStore = options.rateLimitStore ?? new InMemoryRateLimitStore();
+  // Readiness endpoint: verifies DB connectivity, rate-limit store health, and non-draining state
+  app.get("/ready", async (_req, res) => {
+    if (isDraining()) {
+      res.status(503).json({
+        status: "draining",
+        service: `${PLATFORM_NAME.toLowerCase()}-api`,
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
 
-    // Stricter route-specific rate limiters for sensitive / high-cost endpoints
+    let dbHealthy = false;
+    try {
+      await db.$queryRaw`SELECT 1`;
+      dbHealthy = true;
+    } catch {
+      dbHealthy = false;
+    }
+
+    let rateLimitHealthy = true;
+    if (rateLimitStore?.healthCheck) {
+      try {
+        rateLimitHealthy = await rateLimitStore.healthCheck();
+      } catch {
+        rateLimitHealthy = false;
+      }
+    }
+
+    const ready = dbHealthy && rateLimitHealthy;
+    res.status(ready ? 200 : 503).json({
+      status: ready ? "ready" : "not_ready",
+      service: `${PLATFORM_NAME.toLowerCase()}-api`,
+      environment: env.NODE_ENV,
+      timestamp: new Date().toISOString(),
+      checks: {
+        database: dbHealthy ? "ok" : "error",
+        rateLimitStore: rateLimitHealthy ? "ok" : "error",
+      },
+    });
+  });
+
+  if (shouldRateLimit && rateLimitStore) {
+    // Stricter route-specific rate limiters for sensitive / high-cost / financial endpoints
     app.use(
       `${API_PREFIX}/auth`,
       createRateLimiter({
@@ -109,6 +130,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
         maxRequests: 30,
         keyPrefix: "auth",
         store: rateLimitStore,
+        failClosed: failClosedRateLimit,
       }),
     );
     app.use(
@@ -118,6 +140,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
         maxRequests: 15,
         keyPrefix: "pub-sub",
         store: rateLimitStore,
+        failClosed: failClosedRateLimit,
       }),
     );
     app.use(
@@ -127,6 +150,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
         maxRequests: 30,
         keyPrefix: "sf-checkout",
         store: rateLimitStore,
+        failClosed: failClosedRateLimit,
       }),
     );
     app.use(
@@ -136,6 +160,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
         maxRequests: 30,
         keyPrefix: "sf-pay",
         store: rateLimitStore,
+        failClosed: failClosedRateLimit,
       }),
     );
     app.use(
@@ -145,6 +170,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
         maxRequests: 10,
         keyPrefix: "sf-contact",
         store: rateLimitStore,
+        failClosed: failClosedRateLimit,
+      }),
+    );
+    app.use(
+      `${API_PREFIX}/stores/:id/orders/:orderId/refunds`,
+      createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 30,
+        keyPrefix: "refunds",
+        store: rateLimitStore,
+        failClosed: failClosedRateLimit,
       }),
     );
     app.use(
@@ -154,6 +190,27 @@ export function createApp(options: CreateAppOptions = {}): Express {
         maxRequests: 40,
         keyPrefix: "uploads",
         store: rateLimitStore,
+        failClosed: failClosedRateLimit,
+      }),
+    );
+    app.use(
+      `${API_PREFIX}/webhooks`,
+      createRateLimiter({
+        windowMs: 60 * 1000,
+        maxRequests: 120,
+        keyPrefix: "webhooks",
+        store: rateLimitStore,
+        failClosed: failClosedRateLimit,
+      }),
+    );
+    app.use(
+      `${API_PREFIX}/internal/jobs`,
+      createRateLimiter({
+        windowMs: 60 * 1000,
+        maxRequests: 60,
+        keyPrefix: "internal-jobs",
+        store: rateLimitStore,
+        failClosed: failClosedRateLimit,
       }),
     );
 
@@ -165,24 +222,28 @@ export function createApp(options: CreateAppOptions = {}): Express {
         maxRequests: 300,
         keyPrefix: "api",
         store: rateLimitStore,
+        failClosed: failClosedRateLimit,
       }),
     );
   }
 
-  const uploadsRoot = resolveUploadsRootDir(options.paymentOptions?.uploadsRootDir);
-  app.use(
-    "/uploads",
-    (_req, res, next) => {
-      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      next();
-    },
-    express.static(uploadsRoot, {
-      immutable: true,
-      maxAge: "365d",
-      fallthrough: true,
-    }),
-  );
+  // Retain local static /uploads serving in development/test only (production uses private GCS via /api/v1/media)
+  if (env.NODE_ENV !== "production") {
+    const uploadsRoot = resolveUploadsRootDir(options.paymentOptions?.uploadsRootDir);
+    app.use(
+      "/uploads",
+      (_req, res, next) => {
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        next();
+      },
+      express.static(uploadsRoot, {
+        immutable: true,
+        maxAge: "365d",
+        fallthrough: true,
+      }),
+    );
+  }
 
   app.use(API_PREFIX, createV1Router(db, authenticate, options.paymentOptions));
   app.use(notFoundHandler);

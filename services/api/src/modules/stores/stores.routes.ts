@@ -4,6 +4,7 @@ import {
   createProductSchema,
   createStoreSchema,
   createStoreUpgradeCheckoutSchema,
+  initiatePaymentRefundSchema,
   updateCategorySchema,
   updateOrderStatusSchema,
   updateProductSchema,
@@ -17,6 +18,7 @@ import {
   type CreateProductInput,
   type CreateStoreInput,
   type CreateStoreUpgradeCheckoutInput,
+  type InitiatePaymentRefundInput,
   type UpdateCategoryInput,
   type UpdateOrderStatusInput,
   type UpdateProductInput,
@@ -27,11 +29,13 @@ import {
   type VerifySubscriptionPaymentInput,
 } from "@selvanta/validation";
 import express, { Router, type RequestHandler } from "express";
+import { env } from "../../config/env.js";
 import {
+  createMediaStorageAdapter,
   MAX_IMAGE_UPLOAD_BYTES,
   sanitizeUploadPurpose,
-  saveStoreImageUpload,
-} from "../../integrations/storage/local-storage.js";
+  type MediaStorageAdapter,
+} from "../../integrations/storage/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import {
   createRequireDbUser,
@@ -51,6 +55,11 @@ import {
   updateStoreOrderStatus,
 } from "../orders/orders.service.js";
 import { getStorePaymentMethods, updateStorePaymentMethods } from "../payments/payments.service.js";
+import {
+  initiateStorePaymentRefund,
+  listStoreOrderRefunds,
+  type RefundServiceDeps,
+} from "../payments/refunds.service.js";
 import {
   createStoreSubscriptionUpgradeCheckout,
   getStoreSubscriptionSummary,
@@ -79,7 +88,10 @@ import {
 
 export interface StoresRouterOptions {
   uploadsRootDir?: string;
+  mediaStorage?: MediaStorageAdapter;
   subscriptionDeps?: SubscriptionServiceDeps;
+  refundDeps?: RefundServiceDeps;
+  paymentModeOverrides?: { serverRazorpayKeyId?: string | null; nodeEnv?: string };
 }
 
 export function createStoresRouter(
@@ -505,13 +517,73 @@ export function createStoresRouter(
         if (!parsedId.success) {
           throw new AppError(400, "INVALID_ORDER_ID", "Order ID must be a valid UUID.");
         }
+        const body = req.body as UpdateOrderStatusInput;
         const order = await updateStoreOrderStatus(
           db,
           req.tenant!.storeId,
           parsedId.data,
-          (req.body as UpdateOrderStatusInput).status,
+          body.status,
+          body.expectedStatus,
+          body.note,
         );
         res.status(200).json({ success: true, data: order });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Order Refunds (tenant-scoped, idempotent, integer paise)
+  router.get(
+    "/:id/orders/:orderId/refunds",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.orderId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_ORDER_ID", "Order ID must be a valid UUID.");
+        }
+        const refunds = await listStoreOrderRefunds(db, req.tenant!.storeId, parsedId.data);
+        res.status(200).json({ success: true, data: refunds });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:id/orders/:orderId/refunds",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    validateBody(initiatePaymentRefundSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.orderId);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_ORDER_ID", "Order ID must be a valid UUID.");
+        }
+        const idempotencyKey =
+          typeof req.headers["idempotency-key"] === "string"
+            ? req.headers["idempotency-key"]
+            : undefined;
+        const { refund, replayed } = await initiateStorePaymentRefund(
+          db,
+          req.tenant!.storeId,
+          parsedId.data,
+          req.body as InitiatePaymentRefundInput,
+          {
+            idempotencyKey,
+            actorUserId: req.dbUser?.id,
+            deps: options.refundDeps,
+          },
+        );
+        if (replayed) {
+          res.setHeader("Idempotency-Replayed", "true");
+        }
+        res.status(replayed ? 200 : 201).json({ success: true, data: refund });
       } catch (error) {
         next(error);
       }
@@ -546,6 +618,7 @@ export function createStoresRouter(
           db,
           req.tenant!.storeId,
           req.body as UpdateStorePaymentMethodsInput,
+          options.paymentModeOverrides,
         );
         res.status(200).json({ success: true, data: config });
       } catch (error) {
@@ -554,7 +627,10 @@ export function createStoresRouter(
     },
   );
 
-  // Media Uploads (tenant-scoped, magic-byte verified, local dev adapter / future GCS)
+  // Media Uploads (tenant-scoped, magic-byte + MIME/extension verified, GCS in prod / local in dev)
+  const mediaStorage =
+    options.mediaStorage ?? createMediaStorageAdapter({ uploadsRootDir: options.uploadsRootDir });
+
   router.post(
     "/:id/uploads",
     authenticate,
@@ -567,18 +643,39 @@ export function createStoresRouter(
     async (req: TenantRequest, res, next) => {
       try {
         const purpose = sanitizeUploadPurpose(req.header("x-upload-purpose"));
+        const configuredBase = env.MEDIA_PUBLIC_BASE_URL?.trim();
         const forwardedProto = req.header("x-forwarded-proto")?.split(",")[0]?.trim();
         const protocol = forwardedProto || req.protocol || "http";
         const host = req.header("host") ?? "localhost:8080";
-        const publicBaseUrl = `${protocol}://${host}`;
-        const asset = await saveStoreImageUpload({
+        const publicBaseUrl = configuredBase || `${protocol}://${host}`;
+        const asset = await mediaStorage.upload({
           storeId: req.tenant!.storeId,
           buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
           purpose,
           publicBaseUrl,
-          uploadsRootDir: options.uploadsRootDir,
+          claimedContentType: req.header("content-type"),
+          originalFilename: req.header("x-upload-filename"),
         });
         res.status(201).json({ success: true, data: asset });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.delete(
+    "/:id/uploads/:filename",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const filename = String(req.params.filename ?? "");
+        const deleted = await mediaStorage.deleteObject(req.tenant!.storeId, filename);
+        if (!deleted) {
+          throw new AppError(404, "MEDIA_NOT_FOUND", "Media asset was not found.");
+        }
+        res.status(200).json({ success: true, data: { deleted: true, filename } });
       } catch (error) {
         next(error);
       }
