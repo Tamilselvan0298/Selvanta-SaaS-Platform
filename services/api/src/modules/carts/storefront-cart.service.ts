@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { CartView, CheckoutResult } from "@selvanta/shared-types";
 import type { CheckoutOrderInput } from "@selvanta/validation";
 import { env } from "../../config/env.js";
+import type { EmailSender } from "../../integrations/email/index.js";
 import {
   createRazorpayOrder,
   type RazorpayOrderCreator,
@@ -10,7 +11,11 @@ import {
 import { AppError } from "../../middleware/error-handler.js";
 import { paiseToJson } from "../../utils/money.js";
 import { serializeOrder } from "../orders/orders.service.js";
-import { getStorePaymentMethods, serializePayment } from "../payments/payments.service.js";
+import {
+  getStorePaymentMethods,
+  notifyStoreOrderConfirmed,
+  serializePayment,
+} from "../payments/payments.service.js";
 
 const CART_INCLUDE = {
   store: { select: { currency: true } },
@@ -212,6 +217,7 @@ export async function checkoutStorefrontCart(
   storeId: string,
   input: CheckoutOrderInput,
   razorpayOrderCreator: RazorpayOrderCreator = createRazorpayOrder,
+  emailSender?: EmailSender,
 ): Promise<CheckoutResult> {
   const paymentConfig = await getStorePaymentMethods(db, storeId);
   const isOnline = input.paymentMethod === "ONLINE";
@@ -424,8 +430,15 @@ export async function checkoutStorefrontCart(
     return { order, payment };
   });
 
+  const serializedOrder = serializeOrder(result.order);
+
+  // COD orders are confirmed immediately -> email customer + store contact email
+  if (!isOnline) {
+    await notifyStoreOrderConfirmed(db, storeId, serializedOrder, emailSender);
+  }
+
   return {
-    order: serializeOrder(result.order),
+    order: serializedOrder,
     payment: serializePayment(result.payment),
     ...(razorpayOrder
       ? {

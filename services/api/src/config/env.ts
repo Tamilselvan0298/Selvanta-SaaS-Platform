@@ -18,10 +18,23 @@ const envSchema = z.object({
   ADMIN_APP_URL: z.string().default("http://localhost:5174"),
   STOREFRONT_URL: z.string().default("http://localhost:3001"),
   PLATFORM_ADMIN_EMAILS: z.string().optional(),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_SECURE: z.string().default("false"),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default("SELVANTA Commerce <no-reply@selvanta.in>"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
 export const env = envSchema.parse(process.env);
+
+export function isEmailConfigured(): boolean {
+  const hasSmtp = Boolean(env.SMTP_HOST?.trim() && env.SMTP_USER?.trim() && env.SMTP_PASS?.trim());
+  const hasResend = Boolean(env.RESEND_API_KEY?.trim());
+  return hasSmtp || hasResend;
+}
 
 export function getPlatformAdminEmails(): Set<string> {
   const raw = env.PLATFORM_ADMIN_EMAILS ?? "";

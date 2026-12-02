@@ -3,6 +3,7 @@ import { StoreNotFoundView } from "@/components/StoreNotFoundView";
 import { getRequestHostname } from "@/lib/tenant";
 import { resolveStoreTheme } from "@/lib/theme";
 import { fetchDevPublishedStores, fetchPublicStore } from "@/services/storefront-api";
+import { ContactStoreForm } from "./ContactStoreForm";
 
 export const dynamic = "force-dynamic";
 
@@ -66,10 +67,20 @@ export default async function StorefrontPoliciesPage() {
           <h2 className="font-bold">Shipping, Returns &amp; Privacy</h2>
           <p style={{ color: theme.mutedText }}>
             Orders are processed directly by {store.name} and delivered across India. Cash on
-            Delivery (COD) orders are confirmed immediately upon checkout. For return or exchange
-            requests, please contact the store support desk above with your order number.
+            Delivery (COD) and Razorpay Online orders are confirmed with automatic email updates.
+            For return or exchange requests, please message the store support desk below with your
+            order number.
           </p>
         </section>
+
+        <ContactStoreForm
+          storeName={store.name}
+          primaryColor={theme.primary}
+          borderColor={theme.borderColor}
+          cardBg={theme.cardBg}
+          mutedText={theme.mutedText}
+          textColor={theme.text}
+        />
       </div>
     </StorefrontShell>
   );

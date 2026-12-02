@@ -401,9 +401,9 @@ export function PricingAndCheckoutSection({
                     Payment verified &amp; your store workspace is live!
                   </p>
                   <p className="mt-1 leading-relaxed text-emerald-100/85">
-                    Your Firebase merchant account and PostgreSQL multi-tenant store have been
-                    created automatically. Use the one-time link below to choose your private
-                    password and sign in.
+                    {provisioned.welcomeEmailSent
+                      ? `We have emailed your login username and one-time password-setup link to ${provisioned.ownerEmail}. You can also click the button below immediately.`
+                      : "Your Firebase merchant account and PostgreSQL multi-tenant store have been created automatically. Use the one-time link below right now to choose your private password (add SMTP or Resend credentials in services/api/.env to also auto-email inboxes)."}
                   </p>
                 </div>
 

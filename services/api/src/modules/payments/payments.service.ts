@@ -11,6 +11,11 @@ import type {
 } from "@selvanta/validation";
 import { env } from "../../config/env.js";
 import {
+  sendStoreOrderNotifications,
+  sendTransactionalEmail,
+  type EmailSender,
+} from "../../integrations/email/index.js";
+import {
   verifyRazorpayCheckoutSignature,
   verifyRazorpayWebhookSignature,
 } from "../../integrations/razorpay/index.js";
@@ -204,12 +209,76 @@ async function capturePaymentAndConfirmOrder(
   };
 }
 
+export async function resolveStoreContactContext(
+  db: PrismaClient,
+  storeId: string,
+): Promise<{ storeName: string; supportEmail: string | null }> {
+  const store = await db.store.findUnique({
+    where: { id: storeId },
+    include: {
+      settings: { select: { supportEmail: true, legalBusinessName: true } },
+      owner: { select: { email: true } },
+    },
+  });
+  if (!store) {
+    return { storeName: "SELVANTA Store", supportEmail: null };
+  }
+  const supportEmail =
+    store.settings?.supportEmail?.trim() ||
+    store.contactEmail?.trim() ||
+    store.owner.email?.trim() ||
+    null;
+  return {
+    storeName: store.name,
+    supportEmail,
+  };
+}
+
+export async function notifyStoreOrderConfirmed(
+  db: PrismaClient,
+  storeId: string,
+  order: Order,
+  emailSender: EmailSender = sendTransactionalEmail,
+): Promise<void> {
+  const storeCtx = await resolveStoreContactContext(db, storeId);
+  const shippingAddress = [
+    order.shippingAddressLine1,
+    order.shippingAddressLine2,
+    order.shippingCity,
+    order.shippingState,
+    order.shippingPostalCode,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  await sendStoreOrderNotifications(
+    {
+      storeName: storeCtx.storeName,
+      storeSupportEmail: storeCtx.supportEmail,
+      orderNumber: order.orderNumber,
+      paymentMethod: order.paymentMethod,
+      customerName: order.customerName,
+      customerEmail: order.customerEmail,
+      customerPhone: order.customerPhone,
+      shippingAddress,
+      totalPaise: order.totalPaise,
+      items: order.items.map((item) => ({
+        productName: item.productName,
+        quantity: item.quantity,
+        lineTotalPaise: item.lineTotalPaise,
+      })),
+    },
+    emailSender,
+  );
+}
+
 export async function verifyStorefrontRazorpayPayment(
   db: PrismaClient,
   storeId: string,
   paymentId: string,
   input: VerifyRazorpayPaymentInput,
   keySecretOverride?: string,
+  emailSender?: EmailSender,
 ): Promise<{ order: Order; payment: PaymentRecord }> {
   const keySecret = keySecretOverride ?? env.RAZORPAY_KEY_SECRET?.trim();
   if (!keySecret) {
@@ -248,6 +317,9 @@ export async function verifyStorefrontRazorpayPayment(
   }
 
   const confirmed = await capturePaymentAndConfirmOrder(db, payment.id, input.razorpayPaymentId);
+  if (!confirmed.alreadyCaptured) {
+    await notifyStoreOrderConfirmed(db, storeId, confirmed.order, emailSender);
+  }
   return { order: confirmed.order, payment: confirmed.payment };
 }
 

@@ -11,10 +11,19 @@ import {
   type VerifyRazorpayPaymentInput,
 } from "@selvanta/validation";
 import { Router } from "express";
+import { z } from "zod";
+import {
+  sendStoreContactInquiryEmail,
+  sendTransactionalEmail,
+  type EmailSender,
+} from "../../integrations/email/index.js";
 import type { RazorpayOrderCreator } from "../../integrations/razorpay/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { validateBody } from "../../middleware/validate.js";
-import { verifyStorefrontRazorpayPayment } from "../payments/payments.service.js";
+import {
+  resolveStoreContactContext,
+  verifyStorefrontRazorpayPayment,
+} from "../payments/payments.service.js";
 import { getStorefrontHostHeader } from "../public/public.routes.js";
 import { resolvePublishedStoreByHostname } from "../public/public.service.js";
 import {
@@ -26,9 +35,17 @@ import {
   updateStorefrontCartItem,
 } from "./storefront-cart.service.js";
 
+const contactStoreSchema = z.object({
+  senderName: z.string().trim().min(2).max(120),
+  senderEmail: z.string().trim().email().max(160),
+  senderPhone: z.string().trim().max(24).optional(),
+  message: z.string().trim().min(5).max(2000),
+});
+
 export interface StorefrontPaymentDeps {
   createRazorpayOrder?: RazorpayOrderCreator;
   razorpayKeySecret?: string;
+  emailSender?: EmailSender;
 }
 
 export function createStorefrontRouter(db: PrismaClient, deps: StorefrontPaymentDeps = {}): Router {
@@ -133,6 +150,7 @@ export function createStorefrontRouter(db: PrismaClient, deps: StorefrontPayment
         resolved.storeId,
         req.body as CheckoutOrderInput,
         deps.createRazorpayOrder,
+        deps.emailSender,
       );
       res.status(201).json({ success: true, data: checkout });
     } catch (error) {
@@ -156,6 +174,7 @@ export function createStorefrontRouter(db: PrismaClient, deps: StorefrontPayment
           parsedId.data,
           req.body as VerifyRazorpayPaymentInput,
           deps.razorpayKeySecret,
+          deps.emailSender,
         );
         res.status(200).json({ success: true, data: verified });
       } catch (error) {
@@ -163,6 +182,41 @@ export function createStorefrontRouter(db: PrismaClient, deps: StorefrontPayment
       }
     },
   );
+
+  router.post("/contact", validateBody(contactStoreSchema), async (req, res, next) => {
+    try {
+      const resolved = await resolvePublishedStoreByHostname(db, getStorefrontHostHeader(req));
+      const body = req.body as z.infer<typeof contactStoreSchema>;
+      const storeCtx = await resolveStoreContactContext(db, resolved.storeId);
+      if (!storeCtx.supportEmail) {
+        throw new AppError(
+          422,
+          "STORE_CONTACT_NOT_SET",
+          "This store has not configured a contact email yet.",
+        );
+      }
+      const delivery = await sendStoreContactInquiryEmail(
+        {
+          storeName: storeCtx.storeName,
+          storeSupportEmail: storeCtx.supportEmail,
+          senderName: body.senderName,
+          senderEmail: body.senderEmail,
+          senderPhone: body.senderPhone,
+          message: body.message,
+        },
+        deps.emailSender ?? sendTransactionalEmail,
+      );
+      res.status(200).json({
+        success: true,
+        data: {
+          sent: delivery.sent,
+          provider: delivery.provider,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   return router;
 }

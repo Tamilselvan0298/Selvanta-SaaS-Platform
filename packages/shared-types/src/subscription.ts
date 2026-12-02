@@ -91,6 +91,7 @@ export interface ProvisionedClientResult {
   storefrontUrl: string;
   merchantLoginUrl: string;
   passwordSetupLink: string;
+  welcomeEmailSent: boolean;
   planName: string;
   billingCycle: BillingCycle;
   amountPaise: PaiseAmount;

@@ -12,7 +12,13 @@ import type {
   CreateStoreUpgradeCheckoutInput,
   VerifySubscriptionPaymentInput,
 } from "@selvanta/validation";
-import { env } from "../../config/env.js";
+import { env, getPlatformAdminEmails } from "../../config/env.js";
+import {
+  sendClientOnboardingWelcomeEmail,
+  sendPlatformNewSubscriberAlertEmail,
+  sendTransactionalEmail,
+  type EmailSender,
+} from "../../integrations/email/index.js";
 import { getFirebaseAdminAuth } from "../../integrations/firebase/admin.js";
 import {
   createRazorpayOrder,
@@ -37,6 +43,8 @@ export interface SubscriptionServiceDeps {
     name: string;
     redirectUrl: string;
   }) => Promise<ProvisionedAuthResult>;
+  emailSender?: EmailSender;
+  platformAdminEmails?: string[];
 }
 
 function serializePlan(plan: Plan): SubscriptionPlan {
@@ -282,6 +290,7 @@ export async function verifyAndProvisionSubscriptionCheckout(
       storefrontUrl: buildStorefrontUrl(checkout.storeSlug),
       merchantLoginUrl,
       passwordSetupLink: authResult.passwordSetupLink,
+      welcomeEmailSent: false,
       planName: checkout.plan.name,
       billingCycle: checkout.billingCycle,
       amountPaise: checkout.amountPaise.toString(),
@@ -427,6 +436,46 @@ export async function verifyAndProvisionSubscriptionCheckout(
     return { store, subscription };
   });
 
+  const storefrontUrl = buildStorefrontUrl(provisioned.store.slug);
+  const emailSender = deps.emailSender ?? sendTransactionalEmail;
+
+  const welcomeRes = await sendClientOnboardingWelcomeEmail(
+    {
+      ownerName: checkout.ownerName,
+      ownerEmail: checkout.ownerEmail,
+      storeName: provisioned.store.name,
+      planName: checkout.plan.name,
+      billingCycle: checkout.billingCycle,
+      amountPaise: checkout.amountPaise.toString(),
+      storefrontUrl,
+      merchantLoginUrl,
+      passwordSetupLink: authResult.passwordSetupLink,
+    },
+    emailSender,
+  );
+
+  // Notify platform super-admin(s) about the new paying subscriber
+  const adminEmails =
+    deps.platformAdminEmails && deps.platformAdminEmails.length > 0
+      ? deps.platformAdminEmails
+      : Array.from(getPlatformAdminEmails());
+  for (const adminEmail of adminEmails) {
+    await sendPlatformNewSubscriberAlertEmail(
+      {
+        adminEmail,
+        ownerName: checkout.ownerName,
+        ownerEmail: checkout.ownerEmail,
+        ownerPhone: checkout.ownerPhone,
+        storeName: provisioned.store.name,
+        storeSlug: provisioned.store.slug,
+        planName: checkout.plan.name,
+        billingCycle: checkout.billingCycle,
+        amountPaise: checkout.amountPaise.toString(),
+      },
+      emailSender,
+    );
+  }
+
   return {
     checkoutId: checkout.id,
     status: "PROVISIONED",
@@ -435,9 +484,10 @@ export async function verifyAndProvisionSubscriptionCheckout(
     storeId: provisioned.store.id,
     storeName: provisioned.store.name,
     storeSlug: provisioned.store.slug,
-    storefrontUrl: buildStorefrontUrl(provisioned.store.slug),
+    storefrontUrl,
     merchantLoginUrl,
     passwordSetupLink: authResult.passwordSetupLink,
+    welcomeEmailSent: welcomeRes.sent,
     planName: checkout.plan.name,
     billingCycle: checkout.billingCycle,
     amountPaise: checkout.amountPaise.toString(),
