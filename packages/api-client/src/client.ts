@@ -1,4 +1,5 @@
 import type {
+  AdminAuditLogPage,
   AdminPlatformOverview,
   AdminStoreRow,
   ApiErrorResponse,
@@ -63,7 +64,6 @@ export interface UpdateStorePayload {
   contactEmail?: string;
   contactPhone?: string;
   logoUrl?: string | null;
-  status?: "DRAFT" | "ACTIVE" | "SUSPENDED";
 }
 
 export interface ApiClientConfig {
@@ -563,6 +563,25 @@ export class SelvantaApiClient {
         method: "PATCH",
         body: JSON.stringify({ status }),
       },
+    );
+  }
+
+  public listAdminAuditLogs(params?: {
+    limit?: number;
+    cursor?: string;
+    action?: string;
+    actor?: string;
+    targetStoreId?: string;
+  }): Promise<ApiResponse<AdminAuditLogPage>> {
+    const search = new URLSearchParams();
+    if (params?.limit !== undefined) search.set("limit", String(params.limit));
+    if (params?.cursor) search.set("cursor", params.cursor);
+    if (params?.action) search.set("action", params.action);
+    if (params?.actor) search.set("actor", params.actor);
+    if (params?.targetStoreId) search.set("targetStoreId", params.targetStoreId);
+    const qs = search.toString();
+    return this.request<ApiResponse<AdminAuditLogPage>>(
+      `/api/v1/admin/audit-logs${qs ? `?${qs}` : ""}`,
     );
   }
 }

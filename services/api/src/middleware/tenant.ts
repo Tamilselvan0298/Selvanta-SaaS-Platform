@@ -1,4 +1,4 @@
-import type { PrismaClient, User } from "@prisma/client";
+import type { PrismaClient, StoreStatus, User } from "@prisma/client";
 import type { MemberRole } from "@selvanta/shared-types";
 import { uuidSchema } from "@selvanta/validation";
 import type { NextFunction, RequestHandler, Response } from "express";
@@ -8,6 +8,7 @@ export interface TenantContext {
   storeId: string;
   role: MemberRole;
   membershipId: string;
+  storeStatus: StoreStatus;
 }
 
 export interface TenantRequest extends AuthenticatedRequest {
@@ -98,6 +99,13 @@ export function createRequireStoreRole(
             userId: req.dbUser.id,
           },
         },
+        include: {
+          store: {
+            select: {
+              status: true,
+            },
+          },
+        },
       });
 
       if (!membership) {
@@ -122,10 +130,26 @@ export function createRequireStoreRole(
         return;
       }
 
+      // Block all merchant mutations on SUSPENDED stores while preserving read-only access
+      // to orders, settings, billing, and subscription information.
+      const isReadOnlyMethod = req.method === "GET" || req.method === "HEAD";
+      if (!isReadOnlyMethod && membership.store.status === "SUSPENDED") {
+        res.status(403).json({
+          success: false,
+          error: {
+            code: "STORE_SUSPENDED",
+            message:
+              "This store is currently suspended. Changes are disabled; read-only access remains available. Contact SELVANTA support.",
+          },
+        });
+        return;
+      }
+
       req.tenant = {
         storeId: membership.storeId,
         role: membership.role,
         membershipId: membership.id,
+        storeStatus: membership.store.status,
       };
       next();
     } catch (error) {

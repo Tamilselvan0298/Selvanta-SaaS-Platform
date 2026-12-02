@@ -126,6 +126,7 @@ model Store {
   payments              Payment[]
   subscription          Subscription?
   subscriptionCheckouts SubscriptionCheckout[]
+  adminAuditLogs        AdminAuditLog[]
 
   @@index([ownerId])
   @@index([status])
@@ -531,4 +532,23 @@ model SubscriptionCheckout {
   @@index([storeSlug])
   @@index([status])
   @@map("subscription_checkouts")
+}
+
+model AdminAuditLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  actorFirebaseUid String   @map("actor_firebase_uid")
+  actorEmail       String   @map("actor_email")
+  action           String
+  targetStoreId    String?  @map("target_store_id") @db.Uuid
+  previousState    Json     @map("previous_state")
+  newState         Json     @map("new_state")
+  requestIp        String?  @map("request_ip")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  targetStore Store? @relation(fields: [targetStoreId], references: [id], onDelete: Restrict)
+
+  @@index([targetStoreId, createdAt])
+  @@index([actorFirebaseUid, createdAt])
+  @@index([createdAt])
+  @@map("admin_audit_logs")
 }

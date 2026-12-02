@@ -234,6 +234,21 @@ export async function updateAuthorizedStore(
   authorizedStoreId: string,
   input: UpdateStoreInput,
 ): Promise<Store> {
+  const existing = await db.store.findUnique({
+    where: { id: authorizedStoreId },
+    select: { id: true, status: true },
+  });
+  if (!existing) {
+    throw new AppError(404, "STORE_NOT_FOUND", "Store not found.");
+  }
+  if (existing.status === "SUSPENDED") {
+    throw new AppError(
+      403,
+      "STORE_SUSPENDED",
+      "Suspended stores cannot be modified. Contact SELVANTA support.",
+    );
+  }
+
   const updated = await db.store.update({
     where: { id: authorizedStoreId },
     data: {
@@ -243,7 +258,6 @@ export async function updateAuthorizedStore(
       ...(input.contactEmail !== undefined ? { contactEmail: input.contactEmail } : {}),
       ...(input.contactPhone !== undefined ? { contactPhone: input.contactPhone } : {}),
       ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl } : {}),
-      ...(input.status !== undefined ? { status: input.status } : {}),
     },
   });
 

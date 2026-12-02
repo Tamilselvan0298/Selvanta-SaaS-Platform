@@ -28,3 +28,23 @@ export interface AdminStoreRow {
   ordersCount: number;
   createdAt: string;
 }
+
+export type AdminAuditAction = "STORE_SUSPEND" | "STORE_REACTIVATE" | "STORE_STATUS_CHANGE";
+
+export interface AdminAuditLogEntry {
+  id: string;
+  actorFirebaseUid: string;
+  actorEmail: string;
+  action: string;
+  targetStoreId: string | null;
+  previousState: Record<string, unknown>;
+  newState: Record<string, unknown>;
+  requestIp: string | null;
+  createdAt: string;
+}
+
+export interface AdminAuditLogPage {
+  items: AdminAuditLogEntry[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}

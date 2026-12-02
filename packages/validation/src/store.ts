@@ -27,7 +27,6 @@ export const updateStoreSchema = z.object({
   contactEmail: z.string().trim().email().optional(),
   contactPhone: indianPhoneSchema.optional(),
   logoUrl: httpUrlSchema.nullable().optional(),
-  status: z.enum(["DRAFT", "ACTIVE", "SUSPENDED"]).optional(),
 });
 
 export const updateStoreSettingsSchema = z.object({

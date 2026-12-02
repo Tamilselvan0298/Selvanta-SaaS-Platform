@@ -4,6 +4,7 @@ import { getFirebaseAdminAuth } from "../integrations/firebase/admin.js";
 export interface VerifiedAuthIdentity {
   firebaseUid: string;
   email?: string;
+  emailVerified?: boolean;
   phone?: string;
   name?: string;
 }
@@ -77,6 +78,7 @@ export function createAuthenticateMiddleware(customVerifier?: TokenVerifier): Re
       req.auth = {
         firebaseUid: decoded.uid,
         email: decoded.email,
+        emailVerified: Boolean(decoded.email_verified),
         phone: decoded.phone_number,
         name: typeof decoded.name === "string" ? decoded.name : undefined,
       };

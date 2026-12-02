@@ -12,7 +12,11 @@ import { resolveUploadsRootDir } from "./integrations/storage/local-storage.js";
 import { createAuthenticateMiddleware, type TokenVerifier } from "./middleware/authenticate.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
-import { createRateLimiter } from "./middleware/rate-limit.js";
+import {
+  createRateLimiter,
+  InMemoryRateLimitStore,
+  type RateLimitStore,
+} from "./middleware/rate-limit.js";
 import { createV1Router, type V1RouterOptions } from "./modules/index.js";
 import type { RawBodyRequest } from "./modules/payments/webhooks.routes.js";
 
@@ -20,6 +24,8 @@ export interface CreateAppOptions {
   db?: PrismaClient;
   verifyIdToken?: TokenVerifier;
   enableRateLimit?: boolean;
+  trustProxyHops?: number;
+  rateLimitStore?: RateLimitStore;
   paymentOptions?: V1RouterOptions;
 }
 
@@ -28,6 +34,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const db = options.db ?? prisma;
   const authenticate = createAuthenticateMiddleware(options.verifyIdToken);
   const shouldRateLimit = options.enableRateLimit ?? env.NODE_ENV !== "test";
+  // Safe trust proxy configuration: defaults to 0 locally so arbitrary X-Forwarded-For headers
+  // are never trusted. Never use `trust proxy = true`. Set TRUST_PROXY_HOPS=1 ONLY after
+  // verifying single-hop Cloud Run ingress in production.
+  const trustProxyHops = options.trustProxyHops ?? env.TRUST_PROXY_HOPS;
+  app.set("trust proxy", trustProxyHops);
 
   const allowedOrigins = new Set([
     env.APP_URL,
@@ -88,11 +99,72 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
 
   if (shouldRateLimit) {
+    const rateLimitStore = options.rateLimitStore ?? new InMemoryRateLimitStore();
+
+    // Stricter route-specific rate limiters for sensitive / high-cost endpoints
+    app.use(
+      `${API_PREFIX}/auth`,
+      createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 30,
+        keyPrefix: "auth",
+        store: rateLimitStore,
+      }),
+    );
+    app.use(
+      `${API_PREFIX}/public/subscriptions`,
+      createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 15,
+        keyPrefix: "pub-sub",
+        store: rateLimitStore,
+      }),
+    );
+    app.use(
+      `${API_PREFIX}/storefront/checkout`,
+      createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 30,
+        keyPrefix: "sf-checkout",
+        store: rateLimitStore,
+      }),
+    );
+    app.use(
+      `${API_PREFIX}/storefront/payments`,
+      createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 30,
+        keyPrefix: "sf-pay",
+        store: rateLimitStore,
+      }),
+    );
+    app.use(
+      `${API_PREFIX}/storefront/contact`,
+      createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 10,
+        keyPrefix: "sf-contact",
+        store: rateLimitStore,
+      }),
+    );
+    app.use(
+      `${API_PREFIX}/stores/:id/uploads`,
+      createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 40,
+        keyPrefix: "uploads",
+        store: rateLimitStore,
+      }),
+    );
+
+    // Baseline API rate limiter
     app.use(
       API_PREFIX,
       createRateLimiter({
         windowMs: 15 * 60 * 1000,
         maxRequests: 300,
+        keyPrefix: "api",
+        store: rateLimitStore,
       }),
     );
   }

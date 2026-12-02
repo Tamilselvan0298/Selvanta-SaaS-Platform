@@ -18,6 +18,7 @@ const envSchema = z.object({
   ADMIN_APP_URL: z.string().default("http://localhost:5174"),
   STOREFRONT_URL: z.string().default("http://localhost:3001"),
   PLATFORM_ADMIN_EMAILS: z.string().optional(),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_SECURE: z.string().default("false"),

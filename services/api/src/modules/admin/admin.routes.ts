@@ -8,12 +8,21 @@ import { AppError } from "../../middleware/error-handler.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
   getAdminPlatformOverview,
+  listAdminAuditLogs,
   listAdminStores,
   updateAdminStoreStatus,
 } from "./admin.service.js";
 
 const updateAdminStoreStatusSchema = z.object({
   status: z.enum(["DRAFT", "ACTIVE", "SUSPENDED"]),
+});
+
+const listAuditLogsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: uuidSchema.optional(),
+  action: z.string().trim().min(1).max(64).optional(),
+  actor: z.string().trim().min(1).max(160).optional(),
+  targetStoreId: uuidSchema.optional(),
 });
 
 function createRequirePlatformAdmin(customAllowlist?: string[]): RequestHandler {
@@ -34,7 +43,18 @@ function createRequirePlatformAdmin(customAllowlist?: string[]): RequestHandler 
       return;
     }
 
-    const email = req.auth?.email?.trim().toLowerCase();
+    if (req.auth?.emailVerified !== true) {
+      next(
+        new AppError(
+          403,
+          "EMAIL_NOT_VERIFIED",
+          "Platform administrator access requires a verified email address.",
+        ),
+      );
+      return;
+    }
+
+    const email = req.auth.email?.trim().toLowerCase();
     if (!email || !allowedEmails.has(email)) {
       next(
         new AppError(
@@ -81,20 +101,42 @@ export function createAdminRouter(
     authenticate,
     requirePlatformAdmin,
     validateBody(updateAdminStoreStatusSchema),
-    async (req, res, next) => {
+    async (req: AuthenticatedRequest, res, next) => {
       try {
         const parsedId = uuidSchema.safeParse(req.params.id);
         if (!parsedId.success) {
           throw new AppError(400, "INVALID_STORE_ID", "Store ID must be a valid UUID.");
         }
         const body = req.body as z.infer<typeof updateAdminStoreStatusSchema>;
-        const updated = await updateAdminStoreStatus(db, parsedId.data, body.status);
+        const updated = await updateAdminStoreStatus(db, parsedId.data, body.status, {
+          firebaseUid: req.auth!.firebaseUid,
+          email: req.auth!.email!.trim().toLowerCase(),
+          requestIp: req.ip ?? null,
+        });
         res.status(200).json({ success: true, data: updated });
       } catch (error) {
         next(error);
       }
     },
   );
+
+  // Append-only audit trail (read-only; no edit/delete routes exist)
+  router.get("/audit-logs", authenticate, requirePlatformAdmin, async (req, res, next) => {
+    try {
+      const parsedQuery = listAuditLogsQuerySchema.safeParse(req.query);
+      if (!parsedQuery.success) {
+        throw new AppError(
+          400,
+          "INVALID_QUERY_PARAMS",
+          parsedQuery.error.issues[0]?.message ?? "Invalid audit-log query parameters.",
+        );
+      }
+      const page = await listAdminAuditLogs(db, parsedQuery.data);
+      res.status(200).json({ success: true, data: page });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   return router;
 }
