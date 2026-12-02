@@ -142,7 +142,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 id="store-selector"
                 value={selectedStoreId ?? ""}
                 onChange={(e) => handleStoreChange(e.target.value)}
-                className="rounded-xl border border-violet-500/25 bg-[#150933] px-3 py-1.5 text-xs font-medium text-white focus:border-violet-400 focus:outline-none sm:text-sm"
+                className="max-w-[155px] truncate rounded-xl border border-violet-500/25 bg-[#150933] px-2.5 py-1.5 text-xs font-medium text-white focus:border-violet-400 focus:outline-none sm:max-w-none sm:px-3 sm:text-sm"
               >
                 {stores.length === 0 ? (
                   <option value="">No store selected</option>

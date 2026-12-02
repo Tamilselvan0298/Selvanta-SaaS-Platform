@@ -17,10 +17,21 @@ const envSchema = z.object({
   MERCHANT_APP_URL: z.string().default("http://localhost:5173"),
   ADMIN_APP_URL: z.string().default("http://localhost:5174"),
   STOREFRONT_URL: z.string().default("http://localhost:3001"),
+  PLATFORM_ADMIN_EMAILS: z.string().optional(),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
 export const env = envSchema.parse(process.env);
+
+export function getPlatformAdminEmails(): Set<string> {
+  const raw = env.PLATFORM_ADMIN_EMAILS ?? "";
+  return new Set(
+    raw
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item.length > 0),
+  );
+}
 
 export function isDatabaseConfigured(): boolean {
   return Boolean(env.DATABASE_URL && env.DATABASE_URL.trim().length > 0);

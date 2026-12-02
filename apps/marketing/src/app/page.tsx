@@ -241,6 +241,31 @@ export default async function MarketingHomePage() {
             </a>
           </div>
         </div>
+
+        {/* Mobile Quick Navigation Strip */}
+        <nav
+          aria-label="Mobile sections"
+          className="flex items-center gap-5 overflow-x-auto border-t border-white/10 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-300 md:hidden"
+        >
+          <a href="#features" className="shrink-0 hover:text-white">
+            Features
+          </a>
+          <a href="#how-it-works" className="shrink-0 hover:text-white">
+            How It Works
+          </a>
+          <a href="#live-demo" className="shrink-0 hover:text-white">
+            Demo
+          </a>
+          <a href="#pricing" className="shrink-0 text-amber-300 hover:text-amber-200">
+            Pricing
+          </a>
+          <a href="#faq" className="shrink-0 hover:text-white">
+            FAQ
+          </a>
+          <a href={`${merchantAppUrl}/login`} className="shrink-0 text-violet-300 hover:text-white">
+            Login
+          </a>
+        </nav>
       </header>
 
       <main>

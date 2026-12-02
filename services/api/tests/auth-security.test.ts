@@ -51,6 +51,14 @@ describe("Authentication and security boundaries", () => {
         method: "post" as const,
         path: "/api/v1/stores/11111111-1111-4111-8111-111111111111/subscription/upgrade",
       },
+      {
+        method: "get" as const,
+        path: "/api/v1/admin/overview",
+      },
+      {
+        method: "get" as const,
+        path: "/api/v1/admin/stores",
+      },
     ];
 
     for (const endpoint of endpoints) {

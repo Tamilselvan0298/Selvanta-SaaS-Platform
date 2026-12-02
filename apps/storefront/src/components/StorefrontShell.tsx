@@ -98,6 +98,23 @@ export function StorefrontShell({ store, children }: StorefrontShellProps) {
             <CartBadgeLink storeSlug={store.slug} primaryColor={theme.primary} />
           </div>
         </div>
+
+        {/* Mobile Quick Navigation Strip */}
+        <nav
+          aria-label="Mobile navigation"
+          className="flex items-center justify-around border-t px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] md:hidden"
+          style={{ borderColor: theme.borderColor }}
+        >
+          <Link href="/" className="py-1 transition hover:opacity-70">
+            Home
+          </Link>
+          <Link href="/products" className="py-1 transition hover:opacity-70">
+            Shop All
+          </Link>
+          <Link href="/policies" className="py-1 transition hover:opacity-70">
+            Contact &amp; Policies
+          </Link>
+        </nav>
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">

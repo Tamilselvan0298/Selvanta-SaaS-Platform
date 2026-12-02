@@ -1,4 +1,6 @@
 import type {
+  AdminPlatformOverview,
+  AdminStoreRow,
   ApiErrorResponse,
   ApiResponse,
   AuthUser,
@@ -539,6 +541,27 @@ export class SelvantaApiClient {
       {
         method: "POST",
         body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  public getAdminOverview(): Promise<ApiResponse<AdminPlatformOverview>> {
+    return this.request<ApiResponse<AdminPlatformOverview>>("/api/v1/admin/overview");
+  }
+
+  public listAdminStores(): Promise<ApiResponse<AdminStoreRow[]>> {
+    return this.request<ApiResponse<AdminStoreRow[]>>("/api/v1/admin/stores");
+  }
+
+  public updateAdminStoreStatus(
+    storeId: string,
+    status: "DRAFT" | "ACTIVE" | "SUSPENDED",
+  ): Promise<ApiResponse<AdminStoreRow>> {
+    return this.request<ApiResponse<AdminStoreRow>>(
+      `/api/v1/admin/stores/${encodeURIComponent(storeId)}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
       },
     );
   }
