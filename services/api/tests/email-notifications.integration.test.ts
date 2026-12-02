@@ -64,8 +64,12 @@ describe.skipIf(!hasTestDatabase)(
         },
         paymentOptions: {
           platformAdminEmails: ["founder@selvanta.test"],
+          paymentModeOverrides: {
+            serverRazorpayKeyId: "rzp_test_EmailTest01",
+            nodeEnv: "test",
+          },
           subscriptionDeps: {
-            razorpayKeyId: "rzp_test_email_key",
+            razorpayKeyId: "rzp_test_EmailTest01",
             razorpayKeySecret: TEST_RAZORPAY_SECRET,
             platformAdminEmails: ["founder@selvanta.test"],
             emailSender: spyEmailSender,
@@ -84,6 +88,8 @@ describe.skipIf(!hasTestDatabase)(
             }),
           },
           storefrontPaymentDeps: {
+            serverRazorpayKeyId: "rzp_test_EmailTest01",
+            nodeEnv: "test",
             razorpayKeySecret: TEST_RAZORPAY_SECRET,
             emailSender: spyEmailSender,
             createRazorpayOrder: async (params) => {
@@ -202,10 +208,16 @@ describe.skipIf(!hasTestDatabase)(
         .set("Authorization", "Bearer token-email-owner")
         .send({ supportEmail: "orders@kanchisilks.in" });
 
-      await request(app)
+      const payMethodsRes = await request(app)
         .patch(`/api/v1/stores/${storeId}/payment-methods`)
         .set("Authorization", "Bearer token-email-owner")
-        .send({ codEnabled: true, razorpayEnabled: true, razorpayMode: "test" });
+        .send({
+          codEnabled: true,
+          razorpayEnabled: true,
+          razorpayMode: "test",
+          razorpayKeyId: "rzp_test_EmailTest01",
+        });
+      expect(payMethodsRes.status).toBe(200);
 
       await request(app)
         .post(`/api/v1/stores/${storeId}/publish`)
