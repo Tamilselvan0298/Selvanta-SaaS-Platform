@@ -33,7 +33,29 @@ export const checkoutOrderSchema = z.object({
   shippingCity: z.string().trim().min(2).max(80),
   shippingState: z.string().trim().min(2).max(80),
   shippingPostalCode: indianPinCodeSchema,
-  paymentMethod: z.enum(["COD"]).default("COD"),
+  paymentMethod: z.enum(["COD", "ONLINE"]).default("COD"),
+  provider: z.enum(["COD", "RAZORPAY"]).optional(),
+});
+
+export const updateStorePaymentMethodsSchema = z.object({
+  codEnabled: z.boolean().optional(),
+  razorpayEnabled: z.boolean().optional(),
+  razorpayMode: z.enum(["test", "live"]).optional(),
+  razorpayKeyId: z
+    .string()
+    .trim()
+    .regex(
+      /^rzp_(test|live)_[A-Za-z0-9]+$/,
+      "Must be a valid Razorpay Key ID (rzp_test_... or rzp_live_...)",
+    )
+    .nullable()
+    .optional(),
+});
+
+export const verifyRazorpayPaymentSchema = z.object({
+  razorpayOrderId: z.string().trim().min(4).max(120),
+  razorpayPaymentId: z.string().trim().min(4).max(120),
+  razorpaySignature: z.string().trim().min(16).max(256),
 });
 
 export const updateOrderStatusSchema = z.object({
@@ -44,4 +66,6 @@ export const updateOrderStatusSchema = z.object({
 export type AddCartItemInput = z.infer<typeof addCartItemSchema>;
 export type UpdateCartItemInput = z.infer<typeof updateCartItemSchema>;
 export type CheckoutOrderInput = z.infer<typeof checkoutOrderSchema>;
+export type UpdateStorePaymentMethodsInput = z.infer<typeof updateStorePaymentMethodsSchema>;
+export type VerifyRazorpayPaymentInput = z.infer<typeof verifyRazorpayPaymentSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;

@@ -6,6 +6,7 @@ import {
   updateCategorySchema,
   updateOrderStatusSchema,
   updateProductSchema,
+  updateStorePaymentMethodsSchema,
   updateStoreSchema,
   updateStoreSettingsSchema,
   updateStoreThemeSchema,
@@ -17,6 +18,7 @@ import {
   type UpdateOrderStatusInput,
   type UpdateProductInput,
   type UpdateStoreInput,
+  type UpdateStorePaymentMethodsInput,
   type UpdateStoreSettingsInput,
   type UpdateStoreThemeInput,
 } from "@selvanta/validation";
@@ -39,6 +41,7 @@ import {
   listStoreOrders,
   updateStoreOrderStatus,
 } from "../orders/orders.service.js";
+import { getStorePaymentMethods, updateStorePaymentMethods } from "../payments/payments.service.js";
 import {
   archiveStoreProduct,
   createStoreProduct,
@@ -485,6 +488,42 @@ export function createStoresRouter(db: PrismaClient, authenticate: RequestHandle
           (req.body as UpdateOrderStatusInput).status,
         );
         res.status(200).json({ success: true, data: order });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Payment Methods configuration (tenant-scoped)
+  router.get(
+    "/:id/payment-methods",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN", "MANAGER", "STAFF"]),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const config = await getStorePaymentMethods(db, req.tenant!.storeId);
+        res.status(200).json({ success: true, data: config });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.patch(
+    "/:id/payment-methods",
+    authenticate,
+    requireDbUser,
+    createRequireStoreRole(db, ["OWNER", "ADMIN"]),
+    validateBody(updateStorePaymentMethodsSchema),
+    async (req: TenantRequest, res, next) => {
+      try {
+        const config = await updateStorePaymentMethods(
+          db,
+          req.tenant!.storeId,
+          req.body as UpdateStorePaymentMethodsInput,
+        );
+        res.status(200).json({ success: true, data: config });
       } catch (error) {
         next(error);
       }

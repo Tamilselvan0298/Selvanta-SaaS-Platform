@@ -12,12 +12,14 @@ import { createAuthenticateMiddleware, type TokenVerifier } from "./middleware/a
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
 import { createRateLimiter } from "./middleware/rate-limit.js";
-import { createV1Router } from "./modules/index.js";
+import { createV1Router, type V1RouterOptions } from "./modules/index.js";
+import type { RawBodyRequest } from "./modules/payments/webhooks.routes.js";
 
 export interface CreateAppOptions {
   db?: PrismaClient;
   verifyIdToken?: TokenVerifier;
   enableRateLimit?: boolean;
+  paymentOptions?: V1RouterOptions;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -58,7 +60,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: "1mb" }));
+  app.use(
+    express.json({
+      limit: "1mb",
+      verify: (req, _res, buf) => {
+        (req as RawBodyRequest).rawBody = buf;
+      },
+    }),
+  );
 
   if (env.NODE_ENV !== "test") {
     app.use(pinoHttp({ logger }));
@@ -87,7 +96,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     );
   }
 
-  app.use(API_PREFIX, createV1Router(db, authenticate));
+  app.use(API_PREFIX, createV1Router(db, authenticate, options.paymentOptions));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

@@ -14,6 +14,58 @@ export type OrderStatus =
 
 export type PaymentMethod = "COD" | "ONLINE";
 
+export type PaymentProvider = "COD" | "RAZORPAY" | "CASHFREE" | "STRIPE";
+
+export type PaymentStatus = "CREATED" | "AUTHORIZED" | "CAPTURED" | "FAILED" | "REFUNDED";
+
+export interface StorePaymentMethodsConfig {
+  storeId: string;
+  codEnabled: boolean;
+  razorpayEnabled: boolean;
+  razorpayMode: "test" | "live";
+  razorpayKeyId: string | null;
+  serverRazorpayConfigured: boolean;
+}
+
+export interface PublicPaymentMethodsConfig {
+  codEnabled: boolean;
+  razorpayEnabled: boolean;
+  razorpayKeyId: string | null;
+  supportedOnlineLabels: string[];
+}
+
+export interface UpdateStorePaymentMethodsPayload {
+  codEnabled?: boolean;
+  razorpayEnabled?: boolean;
+  razorpayMode?: "test" | "live";
+  razorpayKeyId?: string | null;
+}
+
+export interface PaymentRecord {
+  id: string;
+  storeId: string;
+  orderId: string;
+  provider: PaymentProvider;
+  providerOrderId: string | null;
+  providerPaymentId: string | null;
+  amountPaise: PaiseAmount;
+  currency: string;
+  status: PaymentStatus;
+  verifiedAt: string | null;
+  createdAt: string;
+}
+
+export interface CheckoutResult {
+  order: Order;
+  payment: PaymentRecord;
+  razorpay?: {
+    keyId: string;
+    razorpayOrderId: string;
+    amountPaise: PaiseAmount;
+    currency: string;
+  };
+}
+
 export interface Customer {
   id: string;
   storeId: string;
@@ -92,5 +144,6 @@ export interface CheckoutOrderPayload {
   shippingCity: string;
   shippingState: string;
   shippingPostalCode: string;
-  paymentMethod?: "COD";
+  paymentMethod?: PaymentMethod;
+  provider?: "COD" | "RAZORPAY";
 }

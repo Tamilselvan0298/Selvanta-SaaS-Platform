@@ -1,13 +1,53 @@
 "use client";
 
-import type { ApiErrorResponse, ApiResponse, CartView, Order } from "@selvanta/shared-types";
+import type {
+  ApiErrorResponse,
+  ApiResponse,
+  CartView,
+  CheckoutResult,
+  Order,
+  PublicPaymentMethodsConfig,
+} from "@selvanta/shared-types";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { getCartStorageKey, notifyCartUpdated } from "@/components/CartBadgeLink";
 import { formatPaiseInr } from "@/lib/money";
 
+interface RazorpayCheckoutResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayInstance {
+  open: () => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 interface CheckoutClientProps {
+  storeName: string;
   storeSlug: string;
+  paymentMethods: PublicPaymentMethodsConfig;
   primaryColor: string;
   cardBg: string;
   borderColor: string;
@@ -16,7 +56,9 @@ interface CheckoutClientProps {
 }
 
 export function CheckoutClient({
+  storeName,
   storeSlug,
+  paymentMethods,
   primaryColor,
   cardBg,
   borderColor,
@@ -29,6 +71,9 @@ export function CheckoutClient({
   const [error, setError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
 
+  const [selectedMethod, setSelectedMethod] = useState<"COD" | "ONLINE">(
+    paymentMethods.codEnabled ? "COD" : "ONLINE",
+  );
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
@@ -74,7 +119,8 @@ export function CheckoutClient({
           shippingCity: city.trim(),
           shippingState: stateName.trim(),
           shippingPostalCode: postalCode.trim(),
-          paymentMethod: "COD",
+          paymentMethod: selectedMethod,
+          provider: selectedMethod === "ONLINE" ? "RAZORPAY" : "COD",
         }),
       });
 
@@ -84,13 +130,77 @@ export function CheckoutClient({
         throw new Error(detailMsg ?? errBody.error?.message ?? "Checkout failed.");
       }
 
-      const json = (await res.json()) as ApiResponse<Order>;
-      window.sessionStorage.removeItem(getCartStorageKey(storeSlug));
-      notifyCartUpdated(0);
-      setConfirmedOrder(json.data);
+      const json = (await res.json()) as ApiResponse<CheckoutResult>;
+      const checkout = json.data;
+
+      if (selectedMethod === "COD" || !checkout.razorpay) {
+        window.sessionStorage.removeItem(getCartStorageKey(storeSlug));
+        notifyCartUpdated(0);
+        setConfirmedOrder(checkout.order);
+        return;
+      }
+
+      // Launch official Razorpay Checkout modal (GPay, PhonePe, UPI, Cards, NetBanking)
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        throw new Error("Could not load Razorpay Checkout SDK. Please try again.");
+      }
+
+      const rzp = new window.Razorpay({
+        key: checkout.razorpay.keyId,
+        amount: Number(checkout.razorpay.amountPaise),
+        currency: checkout.razorpay.currency,
+        name: storeName,
+        description: `Order ${checkout.order.orderNumber}`,
+        order_id: checkout.razorpay.razorpayOrderId,
+        prefill: {
+          name: customerName.trim(),
+          email: customerEmail.trim() || undefined,
+          contact: customerPhone.trim(),
+        },
+        theme: { color: primaryColor },
+        handler: async (response: RazorpayCheckoutResponse) => {
+          try {
+            const verifyRes = await fetch(
+              `/api/storefront/payments/${encodeURIComponent(checkout.payment.id)}/verify`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  razorpayOrderId: response.razorpay_order_id,
+                  razorpayPaymentId: response.razorpay_payment_id,
+                  razorpaySignature: response.razorpay_signature,
+                }),
+              },
+            );
+            if (!verifyRes.ok) {
+              const verifyErr = (await verifyRes.json()) as Partial<ApiErrorResponse>;
+              throw new Error(verifyErr.error?.message ?? "Payment signature verification failed.");
+            }
+            const verifiedJson = (await verifyRes.json()) as ApiResponse<{ order: Order }>;
+            window.sessionStorage.removeItem(getCartStorageKey(storeSlug));
+            notifyCartUpdated(0);
+            setConfirmedOrder(verifiedJson.data.order);
+          } catch (verifyError) {
+            setError(
+              verifyError instanceof Error ? verifyError.message : "Payment verification failed.",
+            );
+          } finally {
+            setSubmitting(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setSubmitting(false);
+            setError("Payment was cancelled. Your order remains pending payment.");
+          },
+        },
+      });
+
+      rzp.open();
+      return;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to place order.");
-    } finally {
       setSubmitting(false);
     }
   };
@@ -102,7 +212,8 @@ export function CheckoutClient({
         style={{ borderColor, backgroundColor: cardBg }}
       >
         <span className="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-600">
-          Order Confirmed (Cash on Delivery)
+          Order Confirmed (
+          {confirmedOrder.paymentMethod === "ONLINE" ? "Paid Online" : "Cash on Delivery"})
         </span>
         <h1 className="text-2xl font-bold">Thank you, {confirmedOrder.customerName}!</h1>
         <p className="text-sm" style={{ color: mutedText }}>
@@ -122,7 +233,11 @@ export function CheckoutClient({
             </div>
           ))}
           <div className="flex justify-between pt-2 text-base font-bold">
-            <span>Total Payable on Delivery</span>
+            <span>
+              {confirmedOrder.paymentMethod === "ONLINE"
+                ? "Amount Paid"
+                : "Total Payable on Delivery"}
+            </span>
             <span className="font-mono">{formatPaiseInr(confirmedOrder.totalPaise)}</span>
           </div>
         </div>
@@ -181,7 +296,7 @@ export function CheckoutClient({
   return (
     <div className="grid gap-8 lg:grid-cols-3">
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5 lg:col-span-2">
-        <h1 className="text-2xl font-bold">Checkout — Cash on Delivery (COD)</h1>
+        <h1 className="text-2xl font-bold">Checkout</h1>
 
         {error && (
           <div
@@ -196,7 +311,7 @@ export function CheckoutClient({
           className="space-y-4 rounded-2xl border p-6"
           style={{ borderColor, backgroundColor: cardBg }}
         >
-          <h2 className="text-sm font-bold">Customer &amp; Delivery Address</h2>
+          <h2 className="text-sm font-bold">1. Customer &amp; Delivery Address</h2>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1">
@@ -297,21 +412,79 @@ export function CheckoutClient({
               />
             </div>
           </div>
+        </div>
 
-          <div className="rounded-xl border p-3 text-xs" style={{ borderColor }}>
-            <strong>Payment method:</strong> Cash on Delivery (COD). Online Razorpay/Cashfree
-            checkout will be enabled in Sprint 6 after gateway approval.
-          </div>
+        <div
+          className="space-y-3 rounded-2xl border p-6"
+          style={{ borderColor, backgroundColor: cardBg }}
+        >
+          <h2 className="text-sm font-bold">2. Payment Method</h2>
+
+          {paymentMethods.codEnabled && (
+            <label
+              className="flex cursor-pointer items-start gap-3 rounded-xl border p-4"
+              style={{
+                borderColor: selectedMethod === "COD" ? primaryColor : borderColor,
+              }}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                checked={selectedMethod === "COD"}
+                onChange={() => setSelectedMethod("COD")}
+                className="mt-0.5"
+              />
+              <div>
+                <p className="text-sm font-semibold">Cash on Delivery (COD)</p>
+                <p className="text-xs" style={{ color: mutedText }}>
+                  Pay in cash or UPI when your order arrives at your doorstep.
+                </p>
+              </div>
+            </label>
+          )}
+
+          {paymentMethods.razorpayEnabled && (
+            <label
+              className="flex cursor-pointer items-start gap-3 rounded-xl border p-4"
+              style={{
+                borderColor: selectedMethod === "ONLINE" ? primaryColor : borderColor,
+              }}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                checked={selectedMethod === "ONLINE"}
+                onChange={() => setSelectedMethod("ONLINE")}
+                className="mt-0.5"
+              />
+              <div>
+                <p className="text-sm font-semibold">
+                  Pay Online via Razorpay (UPI · GPay · PhonePe · Cards)
+                </p>
+                <p className="text-xs" style={{ color: mutedText }}>
+                  {paymentMethods.supportedOnlineLabels.join(" · ")}
+                </p>
+              </div>
+            </label>
+          )}
+
+          {!paymentMethods.codEnabled && !paymentMethods.razorpayEnabled && (
+            <p className="text-xs text-rose-500">
+              No payment methods are currently enabled for this store.
+            </p>
+          )}
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || (!paymentMethods.codEnabled && !paymentMethods.razorpayEnabled)}
             className="w-full rounded-xl px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
             style={{ backgroundColor: primaryColor }}
           >
             {submitting
-              ? "Placing Order..."
-              : `Place COD Order · ${formatPaiseInr(cart.subtotalPaise)}`}
+              ? "Processing..."
+              : selectedMethod === "ONLINE"
+                ? `Pay Online · ${formatPaiseInr(cart.subtotalPaise)}`
+                : `Place COD Order · ${formatPaiseInr(cart.subtotalPaise)}`}
           </button>
         </div>
       </form>

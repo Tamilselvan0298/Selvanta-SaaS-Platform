@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { Router, type Request } from "express";
 import { env } from "../../config/env.js";
+import { getPublicPaymentMethods } from "../payments/payments.service.js";
 import {
   getPublicProductBySlug,
   listDevPublishedStores,
@@ -33,6 +34,16 @@ export function createPublicRouter(db: PrismaClient): Router {
     try {
       const resolved = await resolvePublishedStoreByHostname(db, getStorefrontHostHeader(req));
       res.status(200).json({ success: true, data: resolved.summary });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/payment-methods", async (req, res, next) => {
+    try {
+      const resolved = await resolvePublishedStoreByHostname(db, getStorefrontHostHeader(req));
+      const methods = await getPublicPaymentMethods(db, resolved.storeId);
+      res.status(200).json({ success: true, data: methods });
     } catch (error) {
       next(error);
     }

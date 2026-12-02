@@ -4,13 +4,17 @@ import {
   checkoutOrderSchema,
   updateCartItemSchema,
   uuidSchema,
+  verifyRazorpayPaymentSchema,
   type AddCartItemInput,
   type CheckoutOrderInput,
   type UpdateCartItemInput,
+  type VerifyRazorpayPaymentInput,
 } from "@selvanta/validation";
 import { Router } from "express";
+import type { RazorpayOrderCreator } from "../../integrations/razorpay/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { validateBody } from "../../middleware/validate.js";
+import { verifyStorefrontRazorpayPayment } from "../payments/payments.service.js";
 import { getStorefrontHostHeader } from "../public/public.routes.js";
 import { resolvePublishedStoreByHostname } from "../public/public.service.js";
 import {
@@ -22,7 +26,12 @@ import {
   updateStorefrontCartItem,
 } from "./storefront-cart.service.js";
 
-export function createStorefrontRouter(db: PrismaClient): Router {
+export interface StorefrontPaymentDeps {
+  createRazorpayOrder?: RazorpayOrderCreator;
+  razorpayKeySecret?: string;
+}
+
+export function createStorefrontRouter(db: PrismaClient, deps: StorefrontPaymentDeps = {}): Router {
   const router = Router();
 
   router.post("/cart", async (req, res, next) => {
@@ -119,16 +128,41 @@ export function createStorefrontRouter(db: PrismaClient): Router {
   router.post("/checkout", validateBody(checkoutOrderSchema), async (req, res, next) => {
     try {
       const resolved = await resolvePublishedStoreByHostname(db, getStorefrontHostHeader(req));
-      const order = await checkoutStorefrontCart(
+      const checkout = await checkoutStorefrontCart(
         db,
         resolved.storeId,
         req.body as CheckoutOrderInput,
+        deps.createRazorpayOrder,
       );
-      res.status(201).json({ success: true, data: order });
+      res.status(201).json({ success: true, data: checkout });
     } catch (error) {
       next(error);
     }
   });
+
+  router.post(
+    "/payments/:id/verify",
+    validateBody(verifyRazorpayPaymentSchema),
+    async (req, res, next) => {
+      try {
+        const parsedId = uuidSchema.safeParse(req.params.id);
+        if (!parsedId.success) {
+          throw new AppError(400, "INVALID_PAYMENT_ID", "Payment ID must be a valid UUID.");
+        }
+        const resolved = await resolvePublishedStoreByHostname(db, getStorefrontHostHeader(req));
+        const verified = await verifyStorefrontRazorpayPayment(
+          db,
+          resolved.storeId,
+          parsedId.data,
+          req.body as VerifyRazorpayPaymentInput,
+          deps.razorpayKeySecret,
+        );
+        res.status(200).json({ success: true, data: verified });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   return router;
 }

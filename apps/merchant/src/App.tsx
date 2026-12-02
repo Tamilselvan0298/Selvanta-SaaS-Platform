@@ -8,6 +8,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PaymentsSettingsPage } from "./pages/PaymentsSettingsPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { StoreDesignPage } from "./pages/StoreDesignPage";
@@ -66,6 +67,16 @@ export function App() {
                 <ProtectedRoute>
                   <DashboardLayout>
                     <OrdersPage />
+                  </DashboardLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/payments"
+              element={
+                <ProtectedRoute>
+                  <DashboardLayout>
+                    <PaymentsSettingsPage />
                   </DashboardLayout>
                 </ProtectedRoute>
               }

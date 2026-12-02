@@ -44,6 +44,21 @@ enum PaymentMethod {
   ONLINE
 }
 
+enum PaymentProvider {
+  COD
+  RAZORPAY
+  CASHFREE
+  STRIPE
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
 model User {
   id          String        @id @default(uuid()) @db.Uuid
   firebaseUid String        @unique @map("firebase_uid")
@@ -82,9 +97,11 @@ model Store {
   domains    StoreDomain[]
   categories Category[]
   products   Product[]
-  customers  Customer[]
-  carts      Cart[]
-  orders     Order[]
+  customers       Customer[]
+  carts           Cart[]
+  orders          Order[]
+  paymentAccounts PaymentAccount[]
+  payments        Payment[]
 
   @@index([ownerId])
   @@index([status])
@@ -326,6 +343,7 @@ model Order {
   store    Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
   customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items    OrderItem[]
+  payments Payment[]
 
   @@unique([storeId, orderNumber])
   @@index([storeId, createdAt])
@@ -348,6 +366,56 @@ model OrderItem {
 
   @@index([orderId])
   @@map("order_items")
+}
+
+model PaymentAccount {
+  id          String          @id @default(uuid()) @db.Uuid
+  storeId     String          @map("store_id") @db.Uuid
+  provider    PaymentProvider
+  isEnabled   Boolean         @default(false) @map("is_enabled")
+  mode        String          @default("test")
+  publicKeyId String?         @map("public_key_id")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, provider])
+  @@index([storeId])
+  @@map("payment_accounts")
+}
+
+model Payment {
+  id                String          @id @default(uuid()) @db.Uuid
+  storeId           String          @map("store_id") @db.Uuid
+  orderId           String          @map("order_id") @db.Uuid
+  provider          PaymentProvider
+  providerOrderId   String?         @unique @map("provider_order_id")
+  providerPaymentId String?         @unique @map("provider_payment_id")
+  amount            BigInt
+  currency          String          @default("INR")
+  status            PaymentStatus   @default(CREATED)
+  failureReason     String?         @map("failure_reason")
+  verifiedAt        DateTime?       @map("verified_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, orderId])
+  @@map("payments")
+}
+
+model PaymentWebhook {
+  id          String          @id @default(uuid()) @db.Uuid
+  provider    PaymentProvider
+  eventId     String          @unique @map("event_id")
+  eventType   String          @map("event_type")
+  payload     Json
+  processedAt DateTime        @default(now()) @map("processed_at")
+
+  @@map("payment_webhooks")
 }
 
 model StoreMember {

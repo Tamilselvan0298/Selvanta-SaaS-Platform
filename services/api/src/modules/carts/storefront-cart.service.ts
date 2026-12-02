@@ -1,10 +1,16 @@
 import crypto from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import type { CartView, Order } from "@selvanta/shared-types";
+import type { CartView, CheckoutResult } from "@selvanta/shared-types";
 import type { CheckoutOrderInput } from "@selvanta/validation";
+import { env } from "../../config/env.js";
+import {
+  createRazorpayOrder,
+  type RazorpayOrderCreator,
+} from "../../integrations/razorpay/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { paiseToJson } from "../../utils/money.js";
 import { serializeOrder } from "../orders/orders.service.js";
+import { getStorePaymentMethods, serializePayment } from "../payments/payments.service.js";
 
 const CART_INCLUDE = {
   store: { select: { currency: true } },
@@ -196,25 +202,100 @@ function generateOrderNumber(): string {
 }
 
 /**
- * Atomically converts a storefront cart into a confirmed Cash-on-Delivery (COD) order,
- * verifying and decrementing inventory inside a PostgreSQL transaction.
+ * Converts a storefront cart into either:
+ * - COD: atomically decrements inventory and confirms the order immediately.
+ * - ONLINE (RAZORPAY): creates a PENDING_PAYMENT order + Razorpay order; stock is
+ *   decremented and order confirmed ONLY after cryptographic payment verification.
  */
 export async function checkoutStorefrontCart(
   db: PrismaClient,
   storeId: string,
   input: CheckoutOrderInput,
-): Promise<Order> {
-  const createdOrder = await db.$transaction(async (tx) => {
+  razorpayOrderCreator: RazorpayOrderCreator = createRazorpayOrder,
+): Promise<CheckoutResult> {
+  const paymentConfig = await getStorePaymentMethods(db, storeId);
+  const isOnline = input.paymentMethod === "ONLINE";
+
+  if (!isOnline && !paymentConfig.codEnabled) {
+    throw new AppError(
+      400,
+      "PAYMENT_METHOD_DISABLED",
+      "Cash on Delivery is currently disabled for this store.",
+    );
+  }
+
+  if (isOnline && !paymentConfig.razorpayEnabled) {
+    throw new AppError(
+      400,
+      "PAYMENT_METHOD_DISABLED",
+      "Online Razorpay checkout is not enabled for this store.",
+    );
+  }
+
+  const orderNumber = generateOrderNumber();
+
+  // Pre-validate cart and calculate total before calling Razorpay API (if ONLINE)
+  const cartSnapshot = await db.cart.findFirst({
+    where: { id: input.cartId, storeId },
+    include: CART_INCLUDE,
+  });
+
+  if (!cartSnapshot) {
+    throw new AppError(404, "CART_NOT_FOUND", "Shopping cart not found for this store.");
+  }
+  if (cartSnapshot.items.length === 0) {
+    throw new AppError(400, "EMPTY_CART", "Your cart is empty.");
+  }
+
+  let preTotal = 0n;
+  for (const item of cartSnapshot.items) {
+    if (item.variant.product.status !== "ACTIVE") {
+      throw new AppError(
+        409,
+        "PRODUCT_UNAVAILABLE",
+        `Product "${item.variant.product.name}" is no longer available.`,
+      );
+    }
+    const available = Math.max(
+      0,
+      (item.variant.inventory?.quantity ?? 0) - (item.variant.inventory?.reserved ?? 0),
+    );
+    if (item.quantity > available) {
+      throw new AppError(
+        409,
+        "INSUFFICIENT_STOCK",
+        `Insufficient stock for "${item.variant.product.name}". Only ${available} left.`,
+      );
+    }
+    preTotal += item.variant.price * BigInt(item.quantity);
+  }
+
+  let razorpayOrder: { id: string; keyId: string } | null = null;
+  if (isOnline) {
+    const keyId = paymentConfig.razorpayKeyId ?? env.RAZORPAY_KEY_ID?.trim();
+    if (!keyId) {
+      throw new AppError(
+        503,
+        "PAYMENT_GATEWAY_NOT_CONFIGURED",
+        "Razorpay publishable key is not configured.",
+      );
+    }
+    const createdRzp = await razorpayOrderCreator({
+      amountPaise: preTotal,
+      currency: cartSnapshot.store.currency,
+      receipt: orderNumber,
+      notes: { storeId, orderNumber },
+    });
+    razorpayOrder = { id: createdRzp.id, keyId };
+  }
+
+  const result = await db.$transaction(async (tx) => {
     const cart = await tx.cart.findFirst({
       where: { id: input.cartId, storeId },
       include: CART_INCLUDE,
     });
 
-    if (!cart) {
-      throw new AppError(404, "CART_NOT_FOUND", "Shopping cart not found for this store.");
-    }
-
-    if (cart.items.length === 0) {
+    if (!cart || cart.items.length === 0) {
       throw new AppError(400, "EMPTY_CART", "Your cart is empty.");
     }
 
@@ -248,23 +329,23 @@ export async function checkoutStorefrontCart(
         );
       }
 
-      // Atomic conditional stock decrement to prevent overselling under concurrency
-      const updatedInv = await tx.inventory.updateMany({
-        where: {
-          id: inv.id,
-          quantity: { gte: item.quantity },
-        },
-        data: {
-          quantity: { decrement: item.quantity },
-        },
-      });
-
-      if (updatedInv.count === 0) {
-        throw new AppError(
-          409,
-          "INSUFFICIENT_STOCK",
-          `Insufficient stock for "${item.variant.product.name}".`,
-        );
+      if (!isOnline) {
+        const updatedInv = await tx.inventory.updateMany({
+          where: {
+            id: inv.id,
+            quantity: { gte: item.quantity },
+          },
+          data: {
+            quantity: { decrement: item.quantity },
+          },
+        });
+        if (updatedInv.count === 0) {
+          throw new AppError(
+            409,
+            "INSUFFICIENT_STOCK",
+            `Insufficient stock for "${item.variant.product.name}".`,
+          );
+        }
       }
 
       const unitPrice = item.variant.price;
@@ -282,7 +363,6 @@ export async function checkoutStorefrontCart(
       });
     }
 
-    // Find or create customer scoped strictly to this store
     let customer = await tx.customer.findFirst({
       where: { storeId, phone: input.customerPhone },
     });
@@ -302,9 +382,9 @@ export async function checkoutStorefrontCart(
       data: {
         storeId,
         customerId: customer.id,
-        orderNumber: generateOrderNumber(),
-        status: "CONFIRMED",
-        paymentMethod: input.paymentMethod,
+        orderNumber,
+        status: isOnline ? "PENDING_PAYMENT" : "CONFIRMED",
+        paymentMethod: isOnline ? "ONLINE" : "COD",
         customerName: input.customerName,
         customerPhone: input.customerPhone,
         customerEmail: input.customerEmail ?? null,
@@ -325,10 +405,37 @@ export async function checkoutStorefrontCart(
       include: { items: true },
     });
 
-    await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+    const payment = await tx.payment.create({
+      data: {
+        storeId,
+        orderId: order.id,
+        provider: isOnline ? "RAZORPAY" : "COD",
+        providerOrderId: razorpayOrder?.id ?? null,
+        amount: subtotal,
+        currency: cart.store.currency,
+        status: "CREATED",
+      },
+    });
 
-    return order;
+    if (!isOnline) {
+      await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+    }
+
+    return { order, payment };
   });
 
-  return serializeOrder(createdOrder);
+  return {
+    order: serializeOrder(result.order),
+    payment: serializePayment(result.payment),
+    ...(razorpayOrder
+      ? {
+          razorpay: {
+            keyId: razorpayOrder.keyId,
+            razorpayOrderId: razorpayOrder.id,
+            amountPaise: paiseToJson(result.order.total),
+            currency: result.order.currency,
+          },
+        }
+      : {}),
+  };
 }

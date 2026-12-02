@@ -143,6 +143,13 @@ export async function createStoreForOwner(
         },
       });
 
+      await tx.paymentAccount.createMany({
+        data: [
+          { storeId: store.id, provider: "COD", isEnabled: true, mode: "live" },
+          { storeId: store.id, provider: "RAZORPAY", isEnabled: false, mode: "test" },
+        ],
+      });
+
       return { store, role: membership.role };
     });
 

@@ -52,6 +52,9 @@ describe.skipIf(!hasTestDatabase)(
     });
 
     beforeEach(async () => {
+      await db.paymentWebhook.deleteMany();
+      await db.payment.deleteMany();
+      await db.paymentAccount.deleteMany();
       await db.orderItem.deleteMany();
       await db.order.deleteMany();
       await db.cartItem.deleteMany();
@@ -71,6 +74,9 @@ describe.skipIf(!hasTestDatabase)(
     });
 
     afterAll(async () => {
+      await db.paymentWebhook.deleteMany();
+      await db.payment.deleteMany();
+      await db.paymentAccount.deleteMany();
       await db.orderItem.deleteMany();
       await db.order.deleteMany();
       await db.cartItem.deleteMany();
@@ -197,10 +203,12 @@ describe.skipIf(!hasTestDatabase)(
           paymentMethod: "COD",
         });
       expect(checkoutRes.status).toBe(201);
-      expect(checkoutRes.body.data.status).toBe("CONFIRMED");
-      expect(checkoutRes.body.data.totalPaise).toBe("179800");
-      expect(checkoutRes.body.data.orderNumber).toMatch(/^SLV-/);
-      const orderId: string = checkoutRes.body.data.id;
+      expect(checkoutRes.body.data.order.status).toBe("CONFIRMED");
+      expect(checkoutRes.body.data.order.totalPaise).toBe("179800");
+      expect(checkoutRes.body.data.order.orderNumber).toMatch(/^SLV-/);
+      expect(checkoutRes.body.data.payment.provider).toBe("COD");
+      expect(checkoutRes.body.data.payment.status).toBe("CREATED");
+      const orderId: string = checkoutRes.body.data.order.id;
 
       // Verify stock decremented from 5 -> 3
       const updatedProduct = await request(app)

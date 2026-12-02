@@ -6,6 +6,7 @@ import type {
   CartView,
   Category,
   CheckoutOrderPayload,
+  CheckoutResult,
   CreateCategoryPayload,
   CreateProductPayload,
   HealthCheckResponse,
@@ -13,13 +14,16 @@ import type {
   OrderStatus,
   PermissionSummary,
   Product,
+  PublicPaymentMethodsConfig,
   PublicStoreSummary,
   Store,
+  StorePaymentMethodsConfig,
   StoreSettings,
   StoreThemeConfig,
   StoreWithRole,
   ThemeSummary,
   UpdateProductPayload,
+  UpdateStorePaymentMethodsPayload,
   UpdateStoreSettingsPayload,
   UpdateStoreThemePayload,
 } from "@selvanta/shared-types";
@@ -395,12 +399,39 @@ export class SelvantaApiClient {
   public checkoutStorefrontOrder(
     payload: CheckoutOrderPayload,
     hostname?: string,
-  ): Promise<ApiResponse<Order>> {
-    return this.request<ApiResponse<Order>>("/api/v1/storefront/checkout", {
+  ): Promise<ApiResponse<CheckoutResult>> {
+    return this.request<ApiResponse<CheckoutResult>>("/api/v1/storefront/checkout", {
       method: "POST",
       body: JSON.stringify(payload),
       ...(hostname ? { headers: { "x-forwarded-host": hostname } } : {}),
     });
+  }
+
+  public getPublicPaymentMethods(
+    hostname: string,
+  ): Promise<ApiResponse<PublicPaymentMethodsConfig>> {
+    return this.request<ApiResponse<PublicPaymentMethodsConfig>>("/api/v1/public/payment-methods", {
+      headers: { "x-forwarded-host": hostname },
+    });
+  }
+
+  public getStorePaymentMethods(storeId: string): Promise<ApiResponse<StorePaymentMethodsConfig>> {
+    return this.request<ApiResponse<StorePaymentMethodsConfig>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/payment-methods`,
+    );
+  }
+
+  public updateStorePaymentMethods(
+    storeId: string,
+    payload: UpdateStorePaymentMethodsPayload,
+  ): Promise<ApiResponse<StorePaymentMethodsConfig>> {
+    return this.request<ApiResponse<StorePaymentMethodsConfig>>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/payment-methods`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
   }
 
   public listOrders(storeId: string): Promise<ApiResponse<Order[]>> {

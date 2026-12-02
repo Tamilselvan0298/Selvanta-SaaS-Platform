@@ -1,4 +1,10 @@
-import type { ApiResponse, Category, Product, PublicStoreSummary } from "@selvanta/shared-types";
+import type {
+  ApiResponse,
+  Category,
+  Product,
+  PublicPaymentMethodsConfig,
+  PublicStoreSummary,
+} from "@selvanta/shared-types";
 
 const API_BASE_URL = (process.env.API_BASE_URL ?? "http://localhost:8080").replace(/\/+$/, "");
 
@@ -23,6 +29,18 @@ async function serverFetch<T>(path: string, hostname: string): Promise<T | null>
 
 export function fetchPublicStore(hostname: string): Promise<PublicStoreSummary | null> {
   return serverFetch<PublicStoreSummary>("/api/v1/public/store", hostname);
+}
+
+export function fetchPublicPaymentMethods(hostname: string): Promise<PublicPaymentMethodsConfig> {
+  return serverFetch<PublicPaymentMethodsConfig>("/api/v1/public/payment-methods", hostname).then(
+    (d) =>
+      d ?? {
+        codEnabled: true,
+        razorpayEnabled: false,
+        razorpayKeyId: null,
+        supportedOnlineLabels: [],
+      },
+  );
 }
 
 export function fetchPublicCategories(hostname: string): Promise<Category[]> {

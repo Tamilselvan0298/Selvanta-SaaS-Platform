@@ -14,6 +14,7 @@ const ACTIVE_NAV_ITEMS = [
   { to: "/products", label: "Products", end: false },
   { to: "/categories", label: "Categories", end: false },
   { to: "/orders", label: "Orders", end: false },
+  { to: "/payments", label: "Payments", end: false },
   { to: "/design", label: "Store Design", end: false },
   { to: "/settings", label: "Store Settings", end: false },
   { to: "/onboarding", label: "Create Store", end: false },
