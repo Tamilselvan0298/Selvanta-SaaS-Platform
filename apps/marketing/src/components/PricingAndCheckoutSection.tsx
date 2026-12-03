@@ -187,7 +187,7 @@ export function PricingAndCheckoutSection({
           email: session.ownerEmail,
           contact: session.ownerPhone,
         },
-        theme: { color: "#7C3AED" },
+        theme: { color: "#9333EA" },
         modal: {
           ondismiss: () => {
             setIsSubmitting(false);
@@ -242,29 +242,28 @@ export function PricingAndCheckoutSection({
   };
 
   return (
-    <section id="pricing" className="scroll-mt-24 py-20">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-3xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-300">
+    <section id="pricing" className="scroll-mt-24 py-16 sm:py-20">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-amber-300">
             Transparent Indian Pricing · 0% Order Commission
           </p>
-          <h2 className="font-display mt-3 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+          <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
             Pick Your Plan &amp; Launch Instantly
           </h2>
-          <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
+          <p className="mt-3 text-xs leading-relaxed text-slate-300 sm:text-sm">
             Every plan includes a complete luxury storefront, Merchant Dashboard, direct photo
-            uploads, Cash on Delivery, and Razorpay UPI/GPay checkout. Pay online and receive your
-            secure password-setup link immediately.
+            uploads, Cash on Delivery, and Razorpay UPI/GPay checkout.
           </p>
 
-          {/* Monthly / Yearly Toggle */}
-          <div className="mt-8 inline-flex items-center rounded-full border border-violet-500/30 bg-[#14092E] p-1">
+          {/* Monthly / Annual Toggle */}
+          <div className="mt-7 inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-purple-400/30 bg-[#13082D] p-1.5 shadow-inner">
             <button
               type="button"
               onClick={() => setBillingCycle("MONTHLY")}
-              className={`rounded-full px-5 py-2 text-xs font-semibold transition ${
+              className={`rounded-full px-5 py-2 text-xs font-bold transition ${
                 billingCycle === "MONTHLY"
-                  ? "bg-gradient-to-r from-violet-600 to-purple-500 text-white shadow"
+                  ? "bg-gradient-to-r from-[#9333EA] to-[#A855F7] text-white shadow-md shadow-purple-700/40"
                   : "text-slate-300 hover:text-white"
               }`}
             >
@@ -273,62 +272,69 @@ export function PricingAndCheckoutSection({
             <button
               type="button"
               onClick={() => setBillingCycle("YEARLY")}
-              className={`flex items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold transition ${
+              className={`flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition ${
                 billingCycle === "YEARLY"
-                  ? "bg-gradient-to-r from-violet-600 to-purple-500 text-white shadow"
+                  ? "bg-gradient-to-r from-[#9333EA] to-[#A855F7] text-white shadow-md shadow-purple-700/40"
                   : "text-slate-300 hover:text-white"
               }`}
             >
               <span>Annual Billing</span>
-              <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                2 Months Free
+              <span className="rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 py-0.5 text-[10px] font-extrabold text-[#160A2D]">
+                Save up to 17%
               </span>
             </button>
           </div>
         </div>
 
-        {/* Plan Cards */}
-        <div className="mt-12 grid gap-6 lg:grid-cols-3">
+        {/* 3 Responsive Plan Cards */}
+        <div className="mt-12 grid items-stretch gap-6 lg:grid-cols-3">
           {plans.map((plan) => {
             const displayPrice =
               billingCycle === "YEARLY" ? plan.yearlyPricePaise : plan.monthlyPricePaise;
-            const periodLabel = billingCycle === "YEARLY" ? "/ year" : "/ month";
+            const periodLabel = billingCycle === "YEARLY" ? "/year" : "/month";
+            const isPopular = Boolean(plan.isPopular);
 
             return (
               <div
                 key={plan.id}
-                className={`relative flex flex-col justify-between rounded-3xl border p-8 transition duration-300 hover:-translate-y-1 ${
-                  plan.isPopular
-                    ? "border-amber-400/60 bg-gradient-to-b from-[#1D0D42] to-[#12072B] shadow-2xl shadow-violet-950/70 ring-1 ring-amber-400/30"
-                    : "border-violet-500/20 bg-[#12072B]/90 hover:border-violet-400/40"
+                className={`relative flex flex-col justify-between rounded-3xl border p-7 transition duration-300 hover:-translate-y-1 ${
+                  isPopular
+                    ? "border-purple-300/60 bg-gradient-to-b from-[#4C1D95] via-[#34116B] to-[#1D0A45] shadow-[0_24px_70px_-15px_rgba(147,51,234,0.6)] ring-1 ring-purple-300/35"
+                    : "border-purple-500/25 bg-[#12082A]/85 backdrop-blur-md hover:border-purple-400/45"
                 }`}
               >
-                {plan.isPopular && (
-                  <span className="absolute -top-3.5 left-8 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow">
+                {isPopular && (
+                  <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-300 px-4 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#160A2D] shadow-lg">
                     Most Popular for D2C Brands
                   </span>
                 )}
 
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display text-3xl font-semibold text-white">{plan.name}</h3>
-                    <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-0.5 text-[11px] font-bold text-amber-200">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-2xl font-extrabold text-white">{plan.name}</h3>
+                    <span className="rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-0.5 text-[10px] font-extrabold text-[#160A2D]">
                       {plan.maxStores === 1 ? "1 Store" : `Up to ${plan.maxStores} Stores`}
                     </span>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-400">{plan.tagline}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-300/90">{plan.tagline}</p>
 
-                  <div className="mt-6 flex items-baseline gap-2 border-y border-white/10 py-5">
-                    <span className="text-4xl font-bold tracking-tight text-white">
+                  <div className="mt-6 flex items-baseline gap-1.5 border-y border-white/15 py-5">
+                    <span className="text-4xl font-extrabold tracking-tight text-white">
                       {formatPaiseInr(displayPrice)}
                     </span>
-                    <span className="text-xs font-medium text-slate-400">{periodLabel}</span>
+                    <span className="text-xs font-medium text-purple-200/80">{periodLabel}</span>
                   </div>
 
-                  <ul className="mt-6 space-y-3 text-xs text-slate-200">
+                  <ul className="mt-6 space-y-2.5 text-xs text-slate-200">
                     {plan.features.map((feature) => (
                       <li key={feature} className="flex items-start gap-2.5">
-                        <span className="mt-0.5 text-emerald-400">✓</span>
+                        <span
+                          className={`mt-0.5 font-bold ${
+                            isPopular ? "text-amber-300" : "text-purple-400"
+                          }`}
+                        >
+                          ✓
+                        </span>
                         <span className="leading-relaxed">{feature}</span>
                       </li>
                     ))}
@@ -339,17 +345,14 @@ export function PricingAndCheckoutSection({
                   <button
                     type="button"
                     onClick={() => openPurchaseModal(plan)}
-                    className={`w-full rounded-full px-6 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition ${
-                      plan.isPopular
-                        ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-lg hover:from-amber-300 hover:to-amber-400"
-                        : "bg-gradient-to-r from-violet-600 to-purple-500 text-white hover:from-violet-500 hover:to-purple-400"
+                    className={`w-full rounded-full px-5 py-3.5 text-xs font-bold transition ${
+                      isPopular
+                        ? "bg-white text-[#1C0B42] shadow-xl hover:bg-purple-50"
+                        : "border border-purple-400/50 bg-purple-600/20 text-white hover:bg-gradient-to-r hover:from-[#9333EA] hover:to-[#A855F7] hover:border-transparent"
                     }`}
                   >
                     Purchase {plan.name} &amp; Launch Store →
                   </button>
-                  <p className="mt-2.5 text-center text-[11px] text-slate-400">
-                    Instant store setup · Secure UPI / GPay / Card checkout
-                  </p>
                 </div>
               </div>
             );
@@ -360,20 +363,20 @@ export function PricingAndCheckoutSection({
       {/* Integrated Store Purchase & Automated Provisioning Modal */}
       {selectedPlan && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="purchase-modal-title"
         >
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-violet-500/30 bg-[#12072B] p-6 shadow-2xl sm:p-8">
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-purple-400/35 bg-[#12082B] p-6 text-slate-100 shadow-2xl shadow-purple-950/80 sm:p-8">
             <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-300">
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300">
                   {provisioned ? "Store Provisioned Successfully" : "SELVANTA Instant Store Setup"}
                 </p>
                 <h3
                   id="purchase-modal-title"
-                  className="font-display mt-1 text-2xl font-semibold text-white"
+                  className="mt-1 text-xl font-extrabold text-white sm:text-2xl"
                 >
                   {provisioned
                     ? `Welcome to SELVANTA, ${provisioned.storeName}!`
@@ -381,14 +384,14 @@ export function PricingAndCheckoutSection({
                         billingCycle === "YEARLY"
                           ? selectedPlan.yearlyPricePaise
                           : selectedPlan.monthlyPricePaise,
-                      )} ${billingCycle === "YEARLY" ? "/ year" : "/ month"}`}
+                      )} ${billingCycle === "YEARLY" ? "/year" : "/month"}`}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={closePurchaseModal}
                 disabled={isSubmitting}
-                className="rounded-lg border border-white/15 px-2.5 py-1 text-xs text-slate-300 hover:bg-white/10 disabled:opacity-50"
+                className="rounded-full border border-purple-400/30 px-3.5 py-1 text-xs font-semibold text-slate-300 hover:bg-white/10 disabled:opacity-50"
               >
                 Close
               </button>
@@ -397,17 +400,17 @@ export function PricingAndCheckoutSection({
             {provisioned ? (
               <div className="mt-6 space-y-5">
                 <div className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-4 text-xs text-emerald-100">
-                  <p className="font-semibold text-emerald-300">
+                  <p className="font-bold text-emerald-300">
                     Payment verified &amp; your store workspace is live!
                   </p>
                   <p className="mt-1 leading-relaxed text-emerald-100/85">
                     {provisioned.welcomeEmailSent
                       ? `We have emailed your login username and one-time password-setup link to ${provisioned.ownerEmail}. You can also click the button below immediately.`
-                      : "Your Firebase merchant account and PostgreSQL multi-tenant store have been created automatically. Use the one-time link below right now to choose your private password (add SMTP or Resend credentials in services/api/.env to also auto-email inboxes)."}
+                      : "Your merchant account and isolated multi-tenant store have been created automatically. Use the one-time secure link below right now to choose your private password."}
                   </p>
                 </div>
 
-                <div className="space-y-3 rounded-2xl border border-violet-500/25 bg-[#090418] p-4 text-xs">
+                <div className="space-y-3 rounded-2xl border border-purple-500/25 bg-[#080416] p-4 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-400">Login Email (Username)</span>
                     <span className="font-mono font-semibold text-white">
@@ -422,12 +425,12 @@ export function PricingAndCheckoutSection({
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-400">Your Storefront Address</span>
-                    <span className="font-mono text-violet-300">{provisioned.storefrontUrl}</span>
+                    <span className="font-mono text-purple-300">{provisioned.storefrontUrl}</span>
                   </div>
                 </div>
 
                 <div className="space-y-2.5 rounded-2xl border border-amber-400/35 bg-amber-500/10 p-4">
-                  <p className="text-xs font-semibold text-amber-200">
+                  <p className="text-xs font-bold text-amber-200">
                     Step 1 — Set Your Private Password (One-Time Secure Link)
                   </p>
                   <p className="text-[11px] leading-relaxed text-amber-100/80">
@@ -439,14 +442,14 @@ export function PricingAndCheckoutSection({
                       href={provisioned.passwordSetupLink}
                       target="_blank"
                       rel="noreferrer"
-                      className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
+                      className="rounded-full bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
                     >
                       Set Your Password Now ↗
                     </a>
                     <button
                       type="button"
                       onClick={() => void handleCopyLink(provisioned.passwordSetupLink)}
-                      className="rounded-xl border border-amber-300/40 px-4 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-400/15"
+                      className="rounded-full border border-amber-300/40 px-4 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-400/15"
                     >
                       {copiedLink ? "Copied ✓" : "Copy Setup Link"}
                     </button>
@@ -456,7 +459,7 @@ export function PricingAndCheckoutSection({
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <a
                     href={provisioned.merchantLoginUrl || `${merchantAppUrl}/login`}
-                    className="rounded-full bg-gradient-to-r from-violet-600 to-purple-500 px-6 py-2.5 text-xs font-bold text-white transition hover:from-violet-500 hover:to-purple-400"
+                    className="rounded-full bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-6 py-2.5 text-xs font-bold text-white transition hover:brightness-110"
                   >
                     Step 2: Open Merchant Dashboard →
                   </a>
@@ -492,7 +495,7 @@ export function PricingAndCheckoutSection({
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
                       placeholder="Priya Sundaram"
-                      className="w-full rounded-xl border border-violet-500/25 bg-[#090418] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+                      className="w-full rounded-xl border border-purple-500/30 bg-[#080416] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-purple-400 focus:outline-none"
                     />
                   </div>
 
@@ -507,7 +510,7 @@ export function PricingAndCheckoutSection({
                       value={ownerPhone}
                       onChange={(e) => setOwnerPhone(e.target.value)}
                       placeholder="+919876543210"
-                      className="w-full rounded-xl border border-violet-500/25 bg-[#090418] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+                      className="w-full rounded-xl border border-purple-500/30 bg-[#080416] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-purple-400 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -524,7 +527,7 @@ export function PricingAndCheckoutSection({
                     value={ownerEmail}
                     onChange={(e) => setOwnerEmail(e.target.value)}
                     placeholder="owner@yourboutique.in"
-                    className="w-full rounded-xl border border-violet-500/25 bg-[#090418] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+                    className="w-full rounded-xl border border-purple-500/30 bg-[#080416] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-purple-400 focus:outline-none"
                   />
                 </div>
 
@@ -546,7 +549,7 @@ export function PricingAndCheckoutSection({
                         }
                       }}
                       placeholder="Madurai Heritage Silks"
-                      className="w-full rounded-xl border border-violet-500/25 bg-[#090418] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+                      className="w-full rounded-xl border border-purple-500/30 bg-[#080416] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-purple-400 focus:outline-none"
                     />
                   </div>
 
@@ -564,26 +567,26 @@ export function PricingAndCheckoutSection({
                         setStoreSlug(toSlug(e.target.value));
                       }}
                       placeholder="madurai-heritage-silks"
-                      className="w-full rounded-xl border border-violet-500/25 bg-[#090418] px-3.5 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+                      className="w-full rounded-xl border border-purple-500/30 bg-[#080416] px-3.5 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-purple-400 focus:outline-none"
                     />
                   </div>
                 </div>
 
                 {storeSlug && (
-                  <p className="rounded-xl border border-violet-500/20 bg-[#090418] px-3.5 py-2 text-xs text-slate-300">
+                  <p className="rounded-xl border border-purple-500/25 bg-[#080416] px-3.5 py-2 text-xs text-slate-300">
                     Your storefront URL:{" "}
                     <span className="font-mono font-semibold text-amber-300">
-                      https://{storeSlug}.selvanta.in
+                      https://store.selvanta.in/s/{storeSlug}
                     </span>
                   </p>
                 )}
 
-                <div className="rounded-2xl border border-white/10 bg-[#090418]/90 p-4 text-xs">
+                <div className="rounded-2xl border border-white/10 bg-[#080416]/90 p-4 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-300">
                       {selectedPlan.name} Plan ({billingCycle === "YEARLY" ? "Annual" : "Monthly"})
                     </span>
-                    <span className="text-base font-bold text-white">
+                    <span className="text-base font-extrabold text-white">
                       {formatPaiseInr(
                         billingCycle === "YEARLY"
                           ? selectedPlan.yearlyPricePaise
@@ -596,19 +599,12 @@ export function PricingAndCheckoutSection({
                     NetBanking. Your login + password-setup link are generated right after payment
                     verification.
                   </p>
-                  <div className="mt-3 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-[11px] leading-relaxed text-sky-200">
-                    <strong className="text-sky-100">Testing in Razorpay Sandbox?</strong> Do not
-                    scan the test QR with your real phone app. Inside Razorpay, choose{" "}
-                    <strong className="font-mono text-white">UPI ID</strong> → enter{" "}
-                    <strong className="font-mono text-white">success@razorpay</strong> (or choose{" "}
-                    <strong className="text-white">Netbanking → Success</strong>) to mark it Paid.
-                  </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-6 py-3.5 text-xs font-bold uppercase tracking-[0.16em] text-slate-950 shadow-xl transition hover:from-amber-300 hover:to-amber-400 disabled:opacity-60"
+                  className="w-full rounded-full bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-[#7C3AED] px-6 py-3.5 text-xs font-bold uppercase tracking-[0.14em] text-white shadow-xl shadow-purple-700/40 transition hover:brightness-110 disabled:opacity-60"
                 >
                   {isSubmitting
                     ? "Opening Razorpay Checkout..."

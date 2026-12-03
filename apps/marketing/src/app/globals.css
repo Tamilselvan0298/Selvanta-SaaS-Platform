@@ -4,7 +4,7 @@
 
 @layer base {
   body {
-    background-color: #090418;
+    background-color: #080416;
     color: #f8fafc;
     font-family:
       var(--font-sans),
@@ -12,6 +12,11 @@
       system-ui,
       -apple-system,
       sans-serif;
+  }
+
+  ::selection {
+    background-color: #9333ea;
+    color: #ffffff;
   }
 }
 
