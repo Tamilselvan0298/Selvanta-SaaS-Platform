@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { MERCHANT_STORES_QUERY_KEY, useMerchantStores } from "../hooks/useMerchantStores";
+import { buildStorefrontUrl, formatStorefrontDisplay } from "../lib/storefront-url";
 import { merchantApiClient } from "../services/api";
 
 export function OverviewPage() {
@@ -105,7 +106,8 @@ export function OverviewPage() {
   const activeProductsCount = products.filter((p) => p.status === "ACTIVE").length;
   const orders = ordersQuery.data ?? [];
   const sub = subscriptionQuery.data;
-  const localStorefrontUrl = `http://${store.slug}.localhost:3001`;
+  const liveStorefrontUrl = buildStorefrontUrl(store.slug);
+  const liveStorefrontDisplay = formatStorefrontDisplay(store.slug);
 
   return (
     <section className="space-y-6">
@@ -119,14 +121,14 @@ export function OverviewPage() {
           </div>
           <p className="mt-1 text-xs text-slate-400 sm:text-sm">
             Role: <span className="font-medium text-violet-300">{store.role}</span> · Store URL:{" "}
-            <span className="font-mono text-slate-200">{store.slug}.selvanta.in</span>
+            <span className="font-mono text-slate-200">{liveStorefrontDisplay}</span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {store.status === "ACTIVE" ? (
             <a
-              href={localStorefrontUrl}
+              href={liveStorefrontUrl}
               target="_blank"
               rel="noreferrer"
               className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"

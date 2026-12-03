@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
 import { ImageUploadField } from "../components/ImageUploadField";
 import { MERCHANT_STORES_QUERY_KEY, useMerchantStores } from "../hooks/useMerchantStores";
+import { buildStorefrontUrl } from "../lib/storefront-url";
 import { merchantApiClient } from "../services/api";
 
 interface StoreDesignFormValues {
@@ -158,7 +159,7 @@ export function StoreDesignPage() {
   const selectedCode = watch("themeCode");
   const heroBannerUrlValue = watch("heroBannerUrl");
   const themes = themesQuery.data ?? [];
-  const localStorefrontUrl = `http://${activeStore.slug}.localhost:3001`;
+  const liveStorefrontUrl = buildStorefrontUrl(activeStore.slug);
 
   return (
     <section className="mx-auto max-w-4xl space-y-6">
@@ -180,7 +181,7 @@ export function StoreDesignPage() {
         <div className="flex flex-wrap items-center gap-2">
           {activeStore.status === "ACTIVE" && (
             <a
-              href={localStorefrontUrl}
+              href={liveStorefrontUrl}
               target="_blank"
               rel="noreferrer"
               className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"

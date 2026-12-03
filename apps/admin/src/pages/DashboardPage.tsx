@@ -2,6 +2,7 @@ import { StatusBadge } from "@selvanta/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
 import { useEffect, useState, type FormEvent } from "react";
+import { buildStorefrontUrl, formatStorefrontDisplay } from "../lib/storefront-url";
 import { adminApiClient } from "../services/api";
 import { getAdminAuth } from "../services/firebase";
 
@@ -274,12 +275,12 @@ export function DashboardPage() {
                   <td className="px-5 py-4">
                     <p className="font-semibold text-white">{store.name}</p>
                     <a
-                      href={`http://${store.slug}.localhost:3001`}
+                      href={buildStorefrontUrl(store.slug)}
                       target="_blank"
                       rel="noreferrer"
                       className="font-mono text-[11px] text-violet-300 hover:underline"
                     >
-                      {store.slug}.localhost:3001 ↗
+                      {formatStorefrontDisplay(store.slug)} ↗
                     </a>
                   </td>
                   <td className="px-5 py-4 text-slate-300">
